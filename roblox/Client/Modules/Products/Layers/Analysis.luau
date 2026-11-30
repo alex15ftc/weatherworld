@@ -94,7 +94,7 @@ function Analysis.renderOptions(self: any)
 	if #questions == 0 then
 		Ui.text(self.options, "Waiting for the analysis…", { size = 13, colour = Ui.MUTED })
 	end
-	Ui.text(self.options, "WHAT DO YOU WANT TO KNOW?", { size = 11, bold = true, colour = Ui.MUTED })
+	Ui.heading(self.options, "What do you want to know?")
 	for _, q in questions do
 		Ui.choice(self.options, q.ask, q.label, q.key == self.field, function()
 			self:pick(q.key)
@@ -110,12 +110,11 @@ function Analysis.renderOptions(self: any)
 			for _, f in index.fields do
 				if f.group ~= group then
 					group = f.group
-					Ui.text(self.options, string.upper(f.group), { size = 11, bold = true, colour = Ui.MUTED })
+					Ui.heading(self.options, f.group)
 				end
-				local button = Ui.listButton(self.options, f.label, nil, function()
+				Ui.option(self.options, f.label, f.key == self.field, function()
 					self:pick(f.key)
 				end)
-				Ui.setOn(button, f.key == self.field)
 			end
 		end
 	end
@@ -134,7 +133,7 @@ function Analysis.renderOptions(self: any)
 		self:renderOptions()
 		self.ctx.redraw()
 	end)
-	local row = Ui.buttons(self.options, 36)
+	local row = Ui.buttons(self.options, Ui.MIN_BUTTON)
 	Ui.setOn(Ui.button(row, if self.looping then "Stop loop" else "Loop last hours", function()
 		self.looping = not self.looping
 		self.frameAt = 0

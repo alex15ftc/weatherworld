@@ -5,15 +5,19 @@ local TextService = game:GetService("TextService")
 
 local Ui = {}
 
--- "Storm Glass", the website's look (css/site.css): night-sky panels over the map, one cool accent (Doppler
--- cyan) for what is chosen or what to do next, amber only to mark a forecast; every other colour is the
--- weather's own (risk, warning, radar), always written beside its name. Buttons are at least MIN_BUTTON high.
+-- "Storm Glass", the website's look (css/site.css; the Figma file "WeatherWorld — Storm Glass UI"): the side
+-- panel is a stack of groups (glass, a mono heading), options are dark buttons with an edge that take the
+-- accent's soft fill when picked, the one action in a group is filled with the accent, a page switch is a
+-- segmented control, amber only marks a forecast; every other colour is the weather's own (risk, warning,
+-- radar), always written beside its name. Buttons are at least MIN_BUTTON high.
 Ui.TEXT = Color3.fromRGB(232, 238, 246)
 Ui.MUTED = Color3.fromRGB(147, 162, 183)
 Ui.PAGE = Color3.fromRGB(11, 18, 32)
 Ui.PANEL = Color3.fromRGB(17, 26, 43)
 Ui.PANEL2 = Color3.fromRGB(22, 35, 58)
 Ui.LINE = Color3.fromRGB(36, 50, 74)
+Ui.EDGE_SOFT = Color3.fromRGB(27, 39, 64) -- a group's edge
+Ui.TEXT2 = Color3.fromRGB(180, 192, 208) -- secondary text (unpicked segments, notes)
 Ui.ACCENT = Color3.fromRGB(76, 201, 240)
 Ui.ACCENT_SOFT = Color3.fromRGB(18, 50, 74)
 Ui.ACCENT_INK = Color3.fromRGB(11, 18, 32)
@@ -22,11 +26,13 @@ Ui.BRAND = Ui.PAGE
 Ui.GOLD = Ui.ACCENT
 Ui.CORNER = UDim.new(0, 10)
 Ui.GLASS = 0.08 -- a panel's transparency over the map
-Ui.MIN_BUTTON = 36
+Ui.MIN_BUTTON = 40
 Ui.FONT = Enum.Font.BuilderSans
 Ui.FONT_MEDIUM = Enum.Font.BuilderSansMedium
 Ui.FONT_BOLD = Enum.Font.BuilderSansBold
 Ui.FONT_MONO = Enum.Font.RobotoMono
+-- The website's mono headings and tags (IBM Plex Mono 600 there).
+Ui.FACE_MONO_BOLD = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold)
 
 function Ui.rgb(c: { number }): Color3
 	return Color3.fromRGB(c[1], c[2], c[3])
@@ -119,12 +125,14 @@ function Ui.buttons(parent: Instance, height: number): Frame
 	return row
 end
 
+-- A button (the website's .bench button): the night fill and an edge; Ui.setOn picks it, Ui.primary makes it the
+-- group's one action.
 function Ui.button(parent: Instance, text: string, onClick: () -> ()): TextButton
 	local button = Instance.new("TextButton")
 	button.LayoutOrder = nextOrder()
-	button.BackgroundColor3 = Ui.PANEL
+	button.BackgroundColor3 = Ui.PAGE
 	button.AutoButtonColor = true
-	button.Font = Ui.FONT_BOLD
+	button.Font = Ui.FONT_MEDIUM
 	button.TextSize = 15
 	button.TextColor3 = Ui.TEXT
 	button.Text = text
@@ -143,11 +151,11 @@ end
 
 -- A chosen button: the accent's soft fill and an accent edge (text stays light, so it reads either way).
 function Ui.setOn(button: TextButton, on: boolean)
-	button.BackgroundColor3 = if on then Ui.ACCENT_SOFT else Ui.PANEL
+	button.BackgroundColor3 = if on then Ui.ACCENT_SOFT else Ui.PAGE
 	local edge = button:FindFirstChildOfClass("UIStroke")
 	if edge then
 		edge.Color = if on then Ui.ACCENT else Ui.LINE
-		edge.Thickness = if on then 2 else 1
+		edge.Thickness = 1
 	end
 end
 
@@ -155,20 +163,22 @@ end
 function Ui.primary(button: TextButton)
 	button.BackgroundColor3 = Ui.ACCENT
 	button.TextColor3 = Ui.ACCENT_INK
+	button.Font = Ui.FONT_BOLD
 	local edge = button:FindFirstChildOfClass("UIStroke")
 	if edge then
 		edge.Color = Ui.ACCENT
 	end
 end
 
--- A question to pick (the Analysis layer's fields, the Models layer's products): what it asks, in bold, and
--- under it what answers it; chosen, it takes the accent's edge.
+-- A question to pick (the website's .questions buttons: the Analysis layer's fields, the Models layer's products):
+-- what it asks, in bold, and under it what answers it, on the night fill; chosen, the accent's soft fill and a
+-- 2 px accent edge.
 function Ui.choice(parent: Instance, title: string, subtitle: string?, on: boolean, onClick: () -> ()): TextButton
 	local button = Instance.new("TextButton")
 	button.LayoutOrder = nextOrder()
 	button.AutoButtonColor = true
-	button.BackgroundColor3 = if on then Ui.ACCENT_SOFT else Ui.PANEL
-	button.Size = UDim2.new(1, 0, 0, if subtitle then 48 else Ui.MIN_BUTTON + 4)
+	button.BackgroundColor3 = if on then Ui.ACCENT_SOFT else Ui.PAGE
+	button.Size = UDim2.new(1, 0, 0, if subtitle then 54 else Ui.MIN_BUTTON + 4)
 	button.Text = ""
 	button:SetAttribute("TestId", title)
 	local corner = Instance.new("UICorner")
@@ -176,14 +186,15 @@ function Ui.choice(parent: Instance, title: string, subtitle: string?, on: boole
 	corner.Parent = button
 	local edge = Instance.new("UIStroke")
 	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	edge.Color = if on then Ui.ACCENT else Ui.LINE
-	edge.Thickness = if on then 2 else 1
+	edge.Color = Ui.ACCENT
+	edge.Thickness = 2
+	edge.Enabled = on
 	edge.Parent = button
 	local top = Instance.new("TextLabel")
 	top.BackgroundTransparency = 1
-	top.Position = UDim2.fromOffset(12, if subtitle then 6 else 0)
+	top.Position = UDim2.fromOffset(12, if subtitle then 8 else 0)
 	top.Size = UDim2.new(1, -24, 0, if subtitle then 20 else Ui.MIN_BUTTON + 4)
-	top.Font = if on then Ui.FONT_BOLD else Ui.FONT_MEDIUM
+	top.Font = Ui.FONT_BOLD
 	top.TextSize = 15
 	top.TextColor3 = Ui.TEXT
 	top.TextXAlignment = Enum.TextXAlignment.Left
@@ -192,10 +203,10 @@ function Ui.choice(parent: Instance, title: string, subtitle: string?, on: boole
 	top.Parent = button
 	if subtitle then
 		local under = top:Clone()
-		under.Position = UDim2.fromOffset(12, 26)
+		under.Position = UDim2.fromOffset(12, 29)
 		under.Size = UDim2.new(1, -24, 0, 16)
 		under.Font = Ui.FONT
-		under.TextSize = 12
+		under.TextSize = 13
 		under.TextColor3 = Ui.MUTED
 		under.Text = subtitle
 		under.Parent = button
@@ -244,11 +255,12 @@ function Ui.switch(parent: Instance, text: string, on: boolean, onClick: () -> (
 	return row
 end
 
--- A rounded glass block (a floating panel's body), its children in a column.
+-- A group (the website's .group): the glass panel colour, a soft edge, its children in a column. Start one with
+-- Ui.heading.
 function Ui.card(parent: Instance, padding: number?): Frame
 	local frame = Instance.new("Frame")
 	frame.LayoutOrder = nextOrder()
-	frame.BackgroundColor3 = Ui.PAGE
+	frame.BackgroundColor3 = Ui.PANEL
 	frame.BackgroundTransparency = Ui.GLASS
 	frame.Size = UDim2.fromScale(1, 0)
 	frame.AutomaticSize = Enum.AutomaticSize.Y
@@ -256,12 +268,11 @@ function Ui.card(parent: Instance, padding: number?): Frame
 	corner.CornerRadius = UDim.new(0, 14)
 	corner.Parent = frame
 	local edge = Instance.new("UIStroke")
-	edge.Color = Color3.new(1, 1, 1)
-	edge.Transparency = 0.92
+	edge.Color = Ui.EDGE_SOFT
 	edge.Parent = frame
 	local pad = Instance.new("UIPadding")
-	local p = UDim.new(0, padding or 14)
-	pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = p, p, p, p
+	local p = UDim.new(0, padding or 16)
+	pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = p, p, UDim.new(0, padding or 14), p
 	pad.Parent = frame
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -312,11 +323,11 @@ end
 function Ui.listButton(parent: Instance, text: string, mark: Color3?, onClick: () -> ()): TextButton
 	local button = Instance.new("TextButton")
 	button.LayoutOrder = nextOrder()
-	button.BackgroundColor3 = Ui.PANEL
+	button.BackgroundColor3 = Ui.PAGE
 	button.AutoButtonColor = true
 	button.Size = UDim2.new(1, 0, 0, Ui.MIN_BUTTON)
 	button.Font = Ui.FONT_MEDIUM
-	button.TextSize = 14
+	button.TextSize = 15
 	button.TextColor3 = Ui.TEXT
 	button.TextXAlignment = Enum.TextXAlignment.Left
 	button.TextTruncate = Enum.TextTruncate.AtEnd
@@ -342,6 +353,118 @@ function Ui.listButton(parent: Instance, text: string, mark: Color3?, onClick: (
 	return button
 end
 
+Ui.group = Ui.card
+
+-- A group's heading (the website's .group > h2): mono capitals in the quiet colour.
+function Ui.heading(parent: Instance, text: string): TextLabel
+	local label = Ui.text(parent, string.upper(text), { size = 12, colour = Ui.MUTED })
+	label.FontFace = Ui.FACE_MONO_BOLD
+	return label
+end
+
+-- A list option with no box until it is picked (the website's Models "Show me" list): picked, the accent's soft
+-- fill and edge.
+function Ui.option(parent: Instance, text: string, on: boolean, onClick: () -> ()): TextButton
+	local button = Instance.new("TextButton")
+	button.LayoutOrder = nextOrder()
+	button.AutoButtonColor = true
+	button.BackgroundColor3 = Ui.ACCENT_SOFT
+	button.BackgroundTransparency = if on then 0 else 1
+	button.Size = UDim2.new(1, 0, 0, Ui.MIN_BUTTON)
+	button.Font = Ui.FONT_BOLD
+	button.TextSize = 15
+	button.TextColor3 = Ui.TEXT
+	button.TextXAlignment = Enum.TextXAlignment.Left
+	button.TextTruncate = Enum.TextTruncate.AtEnd
+	button.Text = text
+	button:SetAttribute("TestId", text)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 12), UDim.new(0, 8)
+	pad.Parent = button
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = Ui.CORNER
+	corner.Parent = button
+	local edge = Instance.new("UIStroke")
+	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	edge.Color = Ui.ACCENT
+	edge.Thickness = 2
+	edge.Enabled = on
+	edge.Parent = button
+	button.Activated:Connect(onClick)
+	button.Parent = parent
+	return button
+end
+
+-- A square button with a symbol (the website's ◀ ▶ beside Play): the night fill and an edge.
+function Ui.iconButton(parent: Instance, symbol: string, name: string, onClick: () -> ()): TextButton
+	local button = Ui.button(parent, symbol, onClick)
+	button.Size = UDim2.fromOffset(44, 44)
+	button.Font = Ui.FONT_BOLD
+	button.TextSize = 16
+	button:SetAttribute("TestId", name)
+	return button
+end
+
+-- A segmented control (the website's .tabs): the choices side by side in one rounded strip; the picked one filled
+-- with the accent. Returns the strip and a function that shows which is picked.
+function Ui.segmented(parent: Instance, choices: { { string } }, onPick: (string) -> ()): (Frame, (string) -> ())
+	local strip = Instance.new("Frame")
+	strip.LayoutOrder = nextOrder()
+	strip.AutomaticSize = Enum.AutomaticSize.X
+	strip.Size = UDim2.fromOffset(0, Ui.MIN_BUTTON + 8)
+	strip.BackgroundColor3 = Ui.PAGE
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 14)
+	corner.Parent = strip
+	local edge = Instance.new("UIStroke")
+	edge.Color = Ui.EDGE_SOFT
+	edge.Parent = strip
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Padding = UDim.new(0, 4)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = strip
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 4), UDim.new(0, 4)
+	pad.Parent = strip
+	local buttons: { [string]: TextButton } = {}
+	for k, choice in choices do
+		local button = Instance.new("TextButton")
+		button.LayoutOrder = k
+		button.AutomaticSize = Enum.AutomaticSize.X
+		button.Size = UDim2.fromOffset(0, Ui.MIN_BUTTON)
+		button.AutoButtonColor = true
+		button.BackgroundColor3 = Ui.ACCENT
+		button.BackgroundTransparency = 1
+		button.Font = Ui.FONT_MEDIUM
+		button.TextSize = 15
+		button.TextColor3 = Ui.TEXT2
+		button.Text = choice[2]
+		button:SetAttribute("TestId", `segment:{choice[1]}`)
+		local bpad = Instance.new("UIPadding")
+		bpad.PaddingLeft, bpad.PaddingRight = UDim.new(0, 16), UDim.new(0, 16)
+		bpad.Parent = button
+		local bcorner = Instance.new("UICorner")
+		bcorner.CornerRadius = Ui.CORNER
+		bcorner.Parent = button
+		button.Activated:Connect(function()
+			onPick(choice[1])
+		end)
+		button.Parent = strip
+		buttons[choice[1]] = button
+	end
+	strip.Parent = parent
+	return strip, function(picked: string)
+		for key, button in buttons do
+			local on = key == picked
+			button.BackgroundTransparency = if on then 0 else 1
+			button.TextColor3 = if on then Ui.ACCENT_INK else Ui.TEXT2
+			button.Font = if on then Ui.FONT_BOLD else Ui.FONT_MEDIUM
+		end
+	end
+end
+
 -- A thin line across the column.
 function Ui.rule(parent: Instance): Frame
 	local line = Instance.new("Frame")
@@ -353,25 +476,35 @@ function Ui.rule(parent: Instance): Frame
 	return line
 end
 
--- A hazard's name on its colour (a warning's kind), as wide as its text.
-function Ui.tag(parent: Instance, text: string, colour: Color3): TextLabel
+-- A hazard's name on its colour (a warning's kind), as wide as its text, in mono capitals (the website's .tag);
+-- outlined (the colour as an edge and the text), for FORECAST and the like.
+function Ui.tag(parent: Instance, text: string, colour: Color3, outlined: boolean?): TextLabel
 	local label = Instance.new("TextLabel")
 	label.LayoutOrder = nextOrder()
 	label.AutomaticSize = Enum.AutomaticSize.XY
 	label.BackgroundColor3 = colour
 	label.BorderSizePixel = 0
-	label.Font = Ui.FONT_BOLD
+	label.FontFace = Ui.FACE_MONO_BOLD
 	label.TextSize = 12
 	-- Dark text on the light hazard colours (yellow, orange), white on the rest.
 	label.TextColor3 = if colour.R * 0.299 + colour.G * 0.587 + colour.B * 0.114 > 0.6 then Color3.fromRGB(17, 17, 17) else Color3.fromRGB(255, 255, 255)
+	if outlined then
+		label.BackgroundTransparency = 1
+		label.TextColor3 = colour
+		local edge = Instance.new("UIStroke")
+		edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		edge.Color = colour
+		edge.Thickness = 1.5
+		edge.Parent = label
+	end
 	label.TextWrapped = true
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.Text = text
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 7), UDim.new(0, 7), UDim.new(0, 3), UDim.new(0, 3)
+	pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 3), UDim.new(0, 3)
 	pad.Parent = label
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = Ui.CORNER
+	corner.CornerRadius = UDim.new(0, 6)
 	corner.Parent = label
 	label.Parent = parent
 	return label

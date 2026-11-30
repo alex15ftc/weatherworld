@@ -28,6 +28,12 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   (`analysis.index`, `analysis.<key>[.h<s>]`, `model.short`, `model.short.<init>.<key>.f<h>`; ProductFeedService
   fetches them on demand). Checked: `tests/site-pages.mjs`, `tests/game-fields.mjs`, the sounding render test, pages
   screenshotted on a local engine, Luau compiled and linted (selene). Not yet seen in Studio.
+- Game weather screen in the website's style (2026-11-30, owner's request; Figma file "WeatherWorld — Storm Glass UI"):
+  `Ui.luau` gains groups with mono headings, option buttons, plain list options, a segmented page switch, icon
+  buttons and outlined tags; the side panel is a column of groups (each layer its own); the Models page has MODEL,
+  SHOW ME and FORECAST HOUR groups. The Models page also offers the outlook ensemble (`model.ensemble`,
+  `model.ensemble.<issued>.<key>.f<hour>`, server/GameFields.js: chances within 25 mi, paintball, spaghetti, tornado
+  tracks; whole hours; no EF hatching yet). Not yet seen in Studio.
 - Large-scale model page removed (2026-11-30, owner's request): `/models/large-scale` and the short range model's
   synoptic frames are gone (the 7-day at `/models/long-range` keeps its own); `tests/short-range-synoptic.mjs` deleted.
   The game's Models page now offers every field of a run: short range = radar, rotating-storm (UH) tracks, tornado

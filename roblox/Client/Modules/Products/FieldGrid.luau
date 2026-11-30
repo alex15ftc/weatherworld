@@ -93,11 +93,16 @@ function FieldGrid.drawTracks(product: any, draw: MapCanvas.Draw)
 	local width = product.width or 4
 	for _, segment in product.segments or {} do
 		local p = segment.p
-		draw.line(p[1], p[2], p[3], p[4], width + 2, { 10, 14, 20 })
+		draw.line(p[1], p[2], p[3], p[4], (segment.w or width) + 2, { 10, 14, 20 })
 	end
 	for _, segment in product.segments or {} do
 		local p = segment.p
-		draw.line(p[1], p[2], p[3], p[4], width, product.colours[segment.c + 1])
+		draw.line(p[1], p[2], p[3], p[4], segment.w or width, product.colours[segment.c + 1])
+	end
+	-- (paintball: a mark a run at each storm, radius in screen pixels)
+	for _, dot in product.dots or {} do
+		draw.dot(dot.p[1], dot.p[2], (dot.r or 4) + 1, { 10, 14, 20 })
+		draw.dot(dot.p[1], dot.p[2], dot.r or 4, product.colours[dot.c + 1])
 	end
 end
 

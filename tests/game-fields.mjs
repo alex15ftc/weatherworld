@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import { encodeField, gameAnalysisField, gameAnalysisIndex, gameModelIndex, gameModelReflectivity, gameLongIndex, gameModelTracks, isFieldId, GameFields } from '../server/GameFields.js';
+import { encodeField, gameAnalysisField, gameAnalysisIndex, gameModelIndex, gameModelReflectivity, gameLongIndex, gameModelTracks, gameEnsembleIndex, gameEnsembleProduct, isFieldId, GameFields } from '../server/GameFields.js';
 import { COLUMN_COUNT } from '../js/forecast/soundingColumns.js';
 import { FIELD_QUESTIONS } from '../js/forecast/fieldQuestions.js';
 
@@ -86,4 +86,19 @@ const listed = gameModelIndex({ initHourUtc: 14, hours: 18, readyHours: 3, parti
   { initHourUtc: 14, hours: 18, partial: true, readyHours: 3 }] });
 assert.deepEqual(listed.runs.map(r => [r.initHourUtc, r.status, r.readyHours]), [[14, 'running', 3], [12, 'ready', 18]]);
 assert.ok(JSON.stringify(listed).includes('"initHourUtc":12,'), 'the game server finds an older run in the index');
+// The outlook ensemble: an index listing the issues (newest first), paintball/spaghetti as marks, chances as a grid.
+const issue = { issuedHourUtc: 12, hours: 24, runs: [
+  { member: 0, cheap: null, track: [[13, 1, 100, 100, 50, 120, 0], [13.5, 1, 110, 100, 52, 130, 90], [14, 1, 120, 100, 55, 140, 150]], vtp: [{ fromHourUtc: 12, toHourUtc: 36, max: new Uint8Array(4).fill(30) }] },
+  { member: 1, cheap: 1, track: [[13, 2, 300, 300, 45, 20, 0]] }] };
+const eIndex = gameEnsembleIndex({ issues: [{ issuedHourUtc: 6, hours: 24, runs: 2 }, { issuedHourUtc: 12, hours: 24, runs: 2 }] }, issue);
+assert.equal(eIndex.model, 'ensemble'); assert.deepEqual(eIndex.runs.map(r => r.initHourUtc), [12, 6]); assert.ok(eIndex.products.some(p => p.key === 'vtpProb2'));
+assert.ok(isFieldId('model.ensemble.12.torProb.f2'));
+const paint = gameEnsembleProduct(issue, 1, 'paint', { mapMiles: 500, id: 'x' }); assert.equal(paint.kind, 'tracks'); assert.equal(paint.dots.length, 2);
+const spag = gameEnsembleProduct(issue, 2, 'spaghetti', { mapMiles: 500, id: 'x' }); assert.equal(spag.segments.length, 2);
+const torSp = gameEnsembleProduct(issue, 2, 'torSpaghetti', { mapMiles: 500, id: 'x' }); assert.ok(torSp.segments.some(s => s.c === 4), 'an EF3 piece');
+const prob = gameEnsembleProduct(issue, 2, 'torProb', { mapMiles: 500, id: 'x' }); assert.equal(prob.kind, 'field-grid'); assert.equal(prob.width, 100);
+const bytesOf = b64 => zlib.zstdDecompressSync(Buffer.from(b64, 'base64'));
+const pb = bytesOf(prob.data); const cell = Math.floor(115 / (500 * 1.609344 / 100)) + Math.floor(100 / (500 * 1.609344 / 100)) * 100;
+assert.ok(pb[cell] > 0 && pb[cell] < 255, 'half the runs have a tornado there');
+const vtp = gameEnsembleProduct(issue, 2, 'vtpProb2', { mapMiles: 500, domain: { columns: 2, cellKm: 10 }, id: 'x' }); assert.ok(bytesOf(vtp.data).some(b => b > 0));
 console.log('Game field checks passed');

@@ -75,6 +75,8 @@ local dockDots: { [string]: Frame } = {}
 local openGroup: string? = "Radar"
 local panel: Frame
 local panelTitle: TextLabel
+local panelBody: Frame -- the panel's scrolling column's holder (under the title on a phone, the whole panel wide)
+local cards: { [string]: Frame } = {} -- each layer's group (the website's .group): its heading, its switch, its options
 local banner: Frame
 local bannerText: TextLabel
 local mapFrame: UIStroke
@@ -85,7 +87,7 @@ local narrow = false -- the phone layout
 local sheet: string? = nil -- the phone layout's sheet over the map: "panel", "detail" or "legend"
 local relayout: () -> () = function() end
 local page = "map" -- "map" (the live map) or "models"
-local pageTabs: { [string]: TextButton } = {}
+local showPage: (string) -> () = function(_name: string) end -- the segmented page switch shows the page
 local dock: Frame
 local closePanel: TextButton
 local titleCard: Frame
@@ -391,12 +393,11 @@ local function renderPanel()
 		local shown = if models then layer.key == "models" else group ~= nil and group.name == openGroup
 		-- (every layer of the live map has its own switch; the Models page is the model, nothing to switch)
 		switches[layer.key].Visible = shown and not models
+		cards[layer.key].Visible = shown and not models
 		layer.options.Visible = shown and layer.enabled
 	end
-	panelTitle.Text = if models then "Models" else openGroup or ""
-	for name, tab in pageTabs do
-		Ui.setOn(tab, name == page)
-	end
+	panelTitle.Text = string.upper(if models then "Models" else openGroup or "")
+	showPage(page)
 	renderDock()
 	relayout()
 end
@@ -480,15 +481,14 @@ end
 local function glass(parent: Instance, name: string): Frame
 	local frame = Instance.new("Frame")
 	frame.Name = name
-	frame.BackgroundColor3 = Ui.PAGE
+	frame.BackgroundColor3 = Ui.PANEL
 	frame.BackgroundTransparency = Ui.GLASS
 	frame.BorderSizePixel = 0
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 14)
 	corner.Parent = frame
 	local edge = Instance.new("UIStroke")
-	edge.Color = Color3.new(1, 1, 1)
-	edge.Transparency = 0.9
+	edge.Color = Ui.EDGE_SOFT
 	edge.Parent = frame
 	frame.Parent = parent
 	return frame
@@ -511,8 +511,7 @@ local function barButton(parent: Instance, text: string, key: string, onClick: (
 	local button = Instance.new("TextButton")
 	button.AutomaticSize = Enum.AutomaticSize.X
 	button.Size = UDim2.fromOffset(0, 44)
-	button.BackgroundColor3 = Ui.PAGE
-	button.BackgroundTransparency = Ui.GLASS
+	button.BackgroundColor3 = Ui.PANEL
 	button.AutoButtonColor = true
 	button.Font = Ui.FONT_BOLD
 	button.TextSize = 15
@@ -524,12 +523,11 @@ local function barButton(parent: Instance, text: string, key: string, onClick: (
 	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 16), UDim.new(0, 16)
 	pad.Parent = button
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
+	corner.CornerRadius = Ui.CORNER
 	corner.Parent = button
 	local edge = Instance.new("UIStroke")
 	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	edge.Color = Color3.new(1, 1, 1)
-	edge.Transparency = 0.9
+	edge.Color = Ui.LINE
 	edge.Parent = button
 	button.Activated:Connect(onClick)
 	button.Parent = parent
@@ -624,46 +622,19 @@ local function build(): ScreenGui
 	bannerText = label(banner, "", 14, Ui.FONT_BOLD, Ui.FORECAST)
 	bannerText.AutomaticSize = Enum.AutomaticSize.X
 	bannerText.Size = UDim2.fromScale(0, 1)
-	-- The two pages: the live map and the model.
-	local tabs = glass(bar, "Pages")
+	-- The two pages: the live map and the model, as the website's segmented control.
+	local tabs
+	tabs, showPage = Ui.segmented(bar, { { "map", "Live map" }, { "models", "Models" } }, function(name: string)
+		setPage(name)
+	end)
 	tabs.LayoutOrder = 2
-	tabs.AutomaticSize = Enum.AutomaticSize.X
 	tabs.Size = UDim2.fromOffset(0, 44)
-	local tabsLayout = Instance.new("UIListLayout")
-	tabsLayout.FillDirection = Enum.FillDirection.Horizontal
-	tabsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	tabsLayout.Padding = UDim.new(0, 4)
-	tabsLayout.Parent = tabs
-	local tabsPad = Instance.new("UIPadding")
-	tabsPad.PaddingLeft, tabsPad.PaddingRight = UDim.new(0, 4), UDim.new(0, 4)
-	tabsPad.Parent = tabs
-	for k, entry in { { "map", "Live map" }, { "models", "Models" } } do
-		local tab = Instance.new("TextButton")
-		tab.LayoutOrder = k
-		tab.AutomaticSize = Enum.AutomaticSize.X
-		tab.Size = UDim2.fromOffset(0, 36)
-		tab.BackgroundColor3 = Ui.PANEL
-		tab.Font = Ui.FONT_BOLD
-		tab.TextSize = 15
-		tab.TextColor3 = Ui.TEXT
-		tab.Text = entry[2]
-		tab:SetAttribute("TestId", `page:{entry[1]}`)
-		local tabPad = Instance.new("UIPadding")
-		tabPad.PaddingLeft, tabPad.PaddingRight = UDim.new(0, 14), UDim.new(0, 14)
-		tabPad.Parent = tab
-		local tabCorner = Instance.new("UICorner")
-		tabCorner.CornerRadius = Ui.CORNER
-		tabCorner.Parent = tab
-		local tabEdge = Instance.new("UIStroke")
-		tabEdge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		tabEdge.Color = Ui.LINE
-		tabEdge.Parent = tab
-		tab.Activated:Connect(function()
-			setPage(entry[1])
-		end)
-		tab.Parent = tabs
-		pageTabs[entry[1]] = tab
+	for _, button in tabs:GetChildren() do
+		if button:IsA("TextButton") then
+			button.Size = UDim2.fromOffset(0, 36)
+		end
 	end
+	showPage(page)
 	banner.LayoutOrder = 3
 	local spacer = Instance.new("Frame")
 	spacer.BackgroundTransparency = 1
@@ -704,9 +675,9 @@ local function build(): ScreenGui
 	for k, group in GROUPS do
 		local button = Instance.new("TextButton")
 		button.LayoutOrder = k
-		button.BackgroundColor3 = Ui.PANEL
+		button.BackgroundColor3 = Ui.PAGE
 		button.AutoButtonColor = true
-		button.Font = Ui.FONT_BOLD
+		button.Font = Ui.FONT_MEDIUM
 		button.TextSize = 14
 		button.TextColor3 = Ui.MUTED
 		button.Text = group.name
@@ -777,7 +748,8 @@ local function build(): ScreenGui
 	-- The picked group's panel (or the model's): its name, then its layers (switches and options), scrolling. In the
 	-- phone layout it is a sheet with a close button.
 	panel = glass(ui, "Panel")
-	panelTitle = label(panel, "", 19, Ui.FONT_BOLD, Ui.TEXT)
+	panelTitle = label(panel, "", 13, Ui.FONT_BOLD, Ui.MUTED)
+	panelTitle.FontFace = Ui.FACE_MONO_BOLD
 	panelTitle.Position = UDim2.fromOffset(16, 8)
 	panelTitle.Size = UDim2.new(1, -80, 0, 32)
 	closePanel = closeButton(panel, function()
@@ -789,6 +761,7 @@ local function build(): ScreenGui
 	body.Position = UDim2.fromOffset(12, 48)
 	body.Size = UDim2.new(1, -16, 1, -56)
 	body.Parent = panel
+	panelBody = body
 	local column = Ui.column(body)
 
 	-- The details of what was clicked, and the legend: in the wide layout the right-hand column (the legend, or the
@@ -802,7 +775,8 @@ local function build(): ScreenGui
 	detailBox = Ui.section(Ui.column(detailBody))
 	detailBox.Visible = false
 	legendCard = glass(ui, "Legend")
-	local legendTitle = label(legendCard, "Legend", 17, Ui.FONT_BOLD, Ui.TEXT)
+	local legendTitle = label(legendCard, "KEY", 13, Ui.FONT_BOLD, Ui.MUTED)
+	legendTitle.FontFace = Ui.FACE_MONO_BOLD
 	legendTitle.Position = UDim2.fromOffset(16, 8)
 	legendTitle.Size = UDim2.new(1, -80, 0, 32)
 	local closeLegend = closeButton(legendCard, function()
@@ -912,6 +886,15 @@ local function build(): ScreenGui
 			panel.Position = UDim2.fromOffset(if models then EDGE else EDGE + DOCK_WIDTH + 10, top)
 			panel.Size = UDim2.new(0, if models then DOCK_WIDTH + 10 + PANEL_WIDTH else PANEL_WIDTH, 1, -(top + EDGE))
 			closePanel.Visible = false
+			-- (wide: the panel is only the column of groups on the page, as the website's side column)
+			panel.BackgroundTransparency = 1
+			local panelEdge = panel:FindFirstChildOfClass("UIStroke")
+			if panelEdge then
+				panelEdge.Enabled = false
+			end
+			panelTitle.Visible = false
+			panelBody.Position = UDim2.fromOffset(0, 0)
+			panelBody.Size = UDim2.fromScale(1, 1)
 			for _, card in { detailCard, legendCard } do
 				card.AnchorPoint = Vector2.new(1, 0)
 				card.Position = UDim2.new(1, -EDGE, 0, top)
@@ -960,6 +943,14 @@ local function build(): ScreenGui
 				card.Visible = sheet == name
 			end
 			closePanel.Visible = true
+			panel.BackgroundTransparency = Ui.GLASS
+			local panelEdge = panel:FindFirstChildOfClass("UIStroke")
+			if panelEdge then
+				panelEdge.Enabled = true
+			end
+			panelTitle.Visible = true
+			panelBody.Position = UDim2.fromOffset(12, 48)
+			panelBody.Size = UDim2.new(1, -16, 1, -56)
 			closeLegend.Visible = true
 			mapButtons.Visible = true
 			mapButtons.Position = UDim2.new(1, -(EDGE + 8), 0, top + 8)
@@ -979,9 +970,17 @@ local function build(): ScreenGui
 	-- The layers, each with its switch row (shown in a group of several) above its options.
 	local context2 = context
 	local function make(key: string, new: (Frame) -> any): any
-		local row = Ui.section(column)
+		-- (the Models layer lays out its own groups, as the website's Models page; the others sit in theirs)
+		local card = Ui.group(column)
+		cards[key] = card
+		Ui.heading(card, if key == "models" then "Model" else key)
+		local row = Ui.section(card)
 		switches[key] = row
-		local layer = new(column :: any)
+		local layer = new((if key == "models" then column else card) :: any)
+		local heading = card:FindFirstChildOfClass("TextLabel")
+		if heading then
+			heading.Text = string.upper(layer.name)
+		end
 		return layer
 	end
 	local outlook = make("outlook", function(c) return Outlook.new(context2, c) end)

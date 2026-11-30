@@ -44,7 +44,7 @@ export const GAME_FIELDS = Object.freeze({
   refl: [[15, '#0300f4'], [20, '#02fd02'], [25, '#01c501'], [30, '#008e00'], [35, '#fdf802'], [40, '#e5bc00'], [45, '#fd9500'], [50, '#fd0000'], [55, '#d40000'], [60, '#bc0000'], [65, '#f800fd'], [70, '#9854c6'], [75, '#fdfdfd']]
 });
 export const ANALYSIS_ID = /^analysis\.([A-Za-z0-9]+)(?:\.h(\d+))?$/;
-export const MODEL_ID = /^model\.(short|long)\.(\d+)\.([A-Za-z0-9]+)\.f(\d+)$/;
+export const MODEL_ID = /^model\.(short|long|ensemble)\.(\d+)\.([A-Za-z0-9]+)\.f(\d+)$/;
 
 // A run's fields as the Models page lists them: the questions' fields first (with their question), then every other
 // field by group, as the website's model page and ingredients map list them.
@@ -251,12 +251,131 @@ export function gameModelTracks(run, hour, key, { id }) {
   };
 }
 
+// The outlook ensemble (server/OutlookRuntime.js: the runs behind the latest outlook, full and cheap), as the
+// website's Models page shows it (js/pages/modelPage.js drawEnsemble), worked out here so the game only draws:
+// paintball and spaghetti as coloured marks and segments, the chances as a byte grid of the share of runs with
+// the event within 25 miles (a 100-cell grid across the map, softened a little). Each whole hour since the issue.
+const ENSEMBLE = Object.freeze({
+  uhTrack: 75, nearKm: 25 * KM_PER_MILE, cells: 100, efLeastMph: [65, 86, 111, 136, 166, 200],
+  prob: [[5, '#a8d4f5'], [10, '#4a9ff0'], [20, '#2bb673'], [30, '#e8d21b'], [40, '#f29a1b'], [50, '#e8401c'], [60, '#b81414'], [70, '#d6337f'], [80, '#9440c9'], [90, '#f2f2f2']],
+  products: [
+    { key: 'paint', group: 'Ensemble', label: 'Paintball: storms 40+ dBZ', short: 'Paintball', unit: '', why: 'Where each run has a storm of 40 dBZ or more at this hour, one colour a run. Where the colours crowd together, the runs agree.' },
+    { key: 'uhProb4', group: 'Ensemble', label: 'Chance of a rotating storm within 25 mi, last 4 h', short: 'Rotation, 4 h', unit: '%', why: 'The share of runs with a rotating-storm track (UH 75+) within 25 miles in the 4 hours before this hour.' },
+    { key: 'uhProbTotal', group: 'Ensemble', label: 'Chance of a rotating storm within 25 mi, run total', short: 'Rotation', unit: '%', why: 'The share of runs with a rotating-storm track (UH 75+) within 25 miles from the issue to this hour.' },
+    { key: 'torProb', group: 'Ensemble', label: 'Chance of a tornado within 25 mi, run total', short: 'Tornado', unit: '%', why: 'The share of runs with a tornado within 25 miles from the issue to this hour.' },
+    { key: 'vtpProb2', group: 'Ensemble', label: 'Chance of VTP 2+ within 25 mi, storm day', short: 'VTP 2+', unit: '%', vtp: 2, why: 'The share of full runs whose violent tornado parameter reaches 2 within 25 miles over the storm day (12Z to 12Z).' },
+    { key: 'vtpProb4', group: 'Ensemble', label: 'Chance of VTP 4+ within 25 mi, storm day', short: 'VTP 4+', unit: '%', vtp: 4, why: 'The share of full runs whose violent tornado parameter reaches 4 within 25 miles over the storm day (12Z to 12Z).' },
+    { key: 'spaghetti', group: 'Ensemble', label: 'Every run\'s rotating-storm tracks, run total', short: 'Spaghetti', unit: '', why: 'Each run\'s rotating-storm tracks (UH 75+) so far, one colour a run; the full runs drawn stronger.' },
+    { key: 'torSpaghetti', group: 'Ensemble', label: 'Every run\'s tornado tracks by rating, run total', short: 'Tornado tracks', unit: 'EF', why: 'Each run\'s tornadoes so far, coloured by the rating each reached; faint: the rotating-storm tracks.' }
+  ]
+});
+const hslToRgb = (h, s, l) => { const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return [f(0), f(8), f(4)]; };
+const runColour = i => hslToRgb((i * 137.508) % 360, 0.85, 0.6);
+const hexRgb = hex => [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16));
+
+// The ensemble's index: the issue on show (the newest), the issues kept (newest first, as `runs` so the game's run
+// picker lists them), what it offers.
+export function gameEnsembleIndex(list, issue) {
+  if (!issue) return { v: GAME_FIELDS.version, id: 'model.ensemble', kind: 'model-index', model: 'ensemble', status: list?.running ? 'running' : 'none' };
+  const anyVtp = issue.runs.some(r => r.vtp?.length);
+  return {
+    v: GAME_FIELDS.version, id: 'model.ensemble', kind: 'model-index', model: 'ensemble', status: 'ready',
+    initHourUtc: issue.issuedHourUtc, hours: issue.hours, readyHours: issue.hours, members: issue.runs.length, full: issue.runs.filter(r => r.cheap === null).length,
+    products: ENSEMBLE.products.filter(p => !p.vtp || anyVtp).map(({ vtp: _, ...p }) => p),
+    runs: [...(list?.issues ?? [])].reverse().map(i => ({ initHourUtc: i.issuedHourUtc, hours: i.hours, status: 'ready', readyHours: i.hours, members: i.runs })),
+    note: `The ${issue.runs.length} runs behind the outlook issued then (${issue.runs.filter(r => r.cheap === null).length} full, the rest cheap). Read it for the odds, not for any one storm.`
+  };
+}
+
+// Each run's storms: storm -> points in time order ({ h, x, y, dbz, uh, tor }), kept per issue.
+const ensembleStorms = new WeakMap();
+function stormsOf(issue) {
+  if (ensembleStorms.has(issue)) return ensembleStorms.get(issue);
+  const byRun = issue.runs.map(run => {
+    const storms = new Map();
+    for (const [h, id, x, y, dbz, uh, tor] of run.track ?? []) { if (!storms.has(id)) storms.set(id, []); storms.get(id).push({ h, x, y, dbz, uh, tor }); }
+    for (const list of storms.values()) list.sort((a, b) => a.h - b.h);
+    return { full: run.cheap === null, storms, vtp: run.vtp ?? null };
+  });
+  ensembleStorms.set(issue, byRun);
+  return byRun;
+}
+
+// One ensemble product at a whole hour since the issue. mapMiles: the game map; domain: the world's grid (VTP cells).
+export function gameEnsembleProduct(issue, hour, key, { mapMiles, domain, id }) {
+  const spec = ENSEMBLE.products.find(p => p.key === key); if (!spec) return null;
+  const byRun = stormsOf(issue), hourNow = issue.issuedHourUtc + hour, mi = km => Math.round(km / KM_PER_MILE * 10) / 10;
+  const head = { v: GAME_FIELDS.version, id, source: 'model', model: 'ensemble', ...spec, initHourUtc: issue.issuedHourUtc, forecastHour: hour, validHourUtc: hourNow, members: byRun.length };
+  delete head.vtp;
+  if (key === 'paint' || key === 'spaghetti' || key === 'torSpaghetti') {
+    const segments = [], dots = [];
+    byRun.forEach((run, r) => {
+      for (const points of run.storms.values()) {
+        if (key === 'paint') { for (const p of points) if (p.dbz >= 40 && p.h > hourNow - 0.25 && p.h <= hourNow + 0.25) dots.push({ c: r, p: [mi(p.x), mi(p.y)], r: Math.round(4 + (p.dbz - 40) * 0.15) }); continue; }
+        for (let i = 1; i < points.length; i++) {
+          const a = points[i - 1], b = points[i];
+          if (b.h > hourNow || b.h - a.h > 0.51) continue;
+          if (key === 'spaghetti') { if (Math.min(a.uh, b.uh) >= ENSEMBLE.uhTrack) segments.push({ c: r, w: run.full ? 3 : 2, p: [mi(a.x), mi(a.y), mi(b.x), mi(b.y)] }); continue; }
+          if (a.tor > 0 && b.tor > 0) { const ef = Math.max(0, ENSEMBLE.efLeastMph.filter(at => b.tor >= at).length - 1); segments.push({ c: 1 + ef, w: (run.full ? 4 : 3) + ef * 0.5, p: [mi(a.x), mi(a.y), mi(b.x), mi(b.y)] }); }
+          else if (Math.min(a.uh, b.uh) >= ENSEMBLE.uhTrack) segments.push({ c: 0, w: 1.5, p: [mi(a.x), mi(a.y), mi(b.x), mi(b.y)] });
+        }
+      }
+    });
+    segments.sort((a, b) => a.c - b.c);
+    const tor = key === 'torSpaghetti';
+    const colours = tor ? [[70, 82, 100], ...GAME_FIELDS.ef.map(hexRgb)] : byRun.map((_, r) => runColour(r));
+    const legend = tor ? [{ c: 0, text: 'Rotating storm (UH 75+)' }, ...GAME_FIELDS.ef.map((_, k) => ({ c: k + 1, text: `EF${k}` }))] : [{ c: 0, text: `One colour a run (${byRun.length} runs)` }];
+    return { ...head, kind: 'tracks', colours, legend, width: 2.5, segments, dots };
+  }
+  // The share of runs with the event within 25 miles of each cell.
+  const n = ENSEMBLE.cells, mapKm = mapMiles * KM_PER_MILE, cellKm = mapKm / n, reach = Math.ceil(ENSEMBLE.nearKm / cellKm);
+  const sum = new Float32Array(n * n), hit = new Uint8Array(n * n);
+  const mark = (x, y) => { const ci = Math.floor(x / cellKm), cj = Math.floor(y / cellKm); for (let j = Math.max(0, cj - reach); j <= Math.min(n - 1, cj + reach); j++) for (let i = Math.max(0, ci - reach); i <= Math.min(n - 1, ci + reach); i++) if (Math.hypot((i + 0.5) * cellKm - x, (j + 0.5) * cellKm - y) <= ENSEMBLE.nearKm) hit[j * n + i] = 1; };
+  let runs = byRun;
+  if (spec.vtp) {
+    runs = byRun.filter(r => r.vtp?.length); if (!runs.length || !domain) return null;
+    const at = Math.round(spec.vtp * 10);
+    for (const run of runs) {
+      hit.fill(0);
+      const day = run.vtp.find(d => hourNow > d.fromHourUtc && hourNow <= d.toHourUtc) ?? (hourNow <= run.vtp[0].fromHourUtc ? run.vtp[0] : null);
+      if (day) { const max = day.max; for (let k = 0; k < max.length; k++) if (max[k] >= at) mark((k % domain.columns + 0.5) * domain.cellKm, (Math.floor(k / domain.columns) + 0.5) * domain.cellKm); }
+      for (let i = 0; i < hit.length; i++) sum[i] += hit[i];
+    }
+  } else {
+    const [from, to] = key === 'uhProb4' ? [hourNow - 4, hourNow] : [issue.issuedHourUtc - 1, hourNow];
+    const test = key === 'torProb' ? p => p.tor > 0 : p => p.uh >= ENSEMBLE.uhTrack;
+    for (const run of runs) {
+      hit.fill(0);
+      for (const points of run.storms.values()) for (let i = 0; i < points.length; i++) {
+        const b = points[i]; if (b.h <= from || b.h > to || !test(b)) continue;
+        mark(b.x, b.y);
+        const a = points[i - 1];
+        if (a && b.h - a.h <= 0.51 && test(a)) { const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (cellKm * 0.8)); for (let s = 1; s < steps; s++) mark(a.x + (b.x - a.x) * s / steps, a.y + (b.y - a.y) * s / steps); }
+      }
+      for (let i = 0; i < hit.length; i++) sum[i] += hit[i];
+    }
+  }
+  const bytes = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    let s = 0, w = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const jj = j + dj, ii = i + di; if (jj < 0 || ii < 0 || jj >= n || ii >= n) continue; const k = di || dj ? 1 : 2; s += sum[jj * n + ii] * k; w += k; }
+    const share = 100 * s / w / Math.max(1, runs.length);
+    if (share >= ENSEMBLE.prob[0][0]) bytes[j * n + i] = 1 + Math.round(Math.min(1, share / 100) * 253);
+  }
+  const lut = [0, 0, 0, 0];
+  for (let b = 1; b < 256; b++) { const v = (Math.min(b, 254) - 1) * 100 / 253; let c = null; for (const [at, hex] of ENSEMBLE.prob) if (v >= at - 1e-9) c = hexRgb(hex); lut.push(...(c ? [...c, 205] : [0, 0, 0, 0])); }
+  return {
+    ...head, kind: 'field-grid', decimals: 0, levels: ENSEMBLE.prob.map(([at]) => at), runsCounted: runs.length,
+    width: n, height: n, cellMiles: mapMiles / n, lo: 0, hi: 100, data: pack(bytes), lut, contours: []
+  };
+}
+
 // The field products, built when asked for. surface: () => the SurfaceAnalysisRuntime (attached to the live world);
 // shortRange: ShortRangeRuntime (or null); mapMiles: the game map's size. A field of the newest analysis is rebuilt when the analysis moves on;
 // an earlier hour's field, and a model run's hour, never change and are kept as built (a few dozen at most).
 export class GameFields {
-  constructor({ surface, shortRange = null, longRange = null, mapMiles = 500 }) {
-    this.surfaceOf = surface; this.shortRange = shortRange; this.longRange = longRange; this.mapMiles = mapMiles;
+  constructor({ surface, shortRange = null, longRange = null, ensemble = null, mapMiles = 500 }) {
+    this.surfaceOf = surface; this.shortRange = shortRange; this.longRange = longRange; this.ensembleOf = ensemble; this.mapMiles = mapMiles;
     this.fixed = new Map();  // id -> entry, for products that never change
     this.latest = new Map(); // analysis.<key> -> { hour, entry }
   }
@@ -276,6 +395,8 @@ export class GameFields {
   }
   modelIndex() { return gameModelIndex(this.shortRange?.meta() ?? null, this.shortRange?.list() ?? null); }
   longIndex() { return gameLongIndex(this.longRange?.latest() ?? null); }
+  get outlooks() { return this.ensembleOf ? this.ensembleOf() : null; }
+  ensembleIndex() { const o = this.outlooks; return gameEnsembleIndex(o?.ensembleList() ?? null, o?.ensemble() ?? null); }
   // (null: no such product, or not made yet)
   product(id) {
     const a = ANALYSIS_ID.exec(id);
@@ -301,6 +422,12 @@ export class GameFields {
       const [, , init, key, hourText] = m, run = this.longRange.run(init), hour = Number(hourText);
       if (!run || !(hour <= (run.partial ? run.readyHours ?? -1 : run.hours))) return null;
       return this.keepFixed(id, () => gameLongField(run, hour, key, { mapMiles: this.mapMiles, id }));
+    }
+    if (m && m[1] === 'ensemble' && this.outlooks) {
+      const [, , issued, key, hourText] = m, issue = this.outlooks.ensemble(issued), hour = Number(hourText);
+      if (!issue || !(hour <= issue.hours)) return null;
+      const domain = this.surface.analysis()?.domain ?? null;
+      return this.keepFixed(id, () => gameEnsembleProduct(issue, hour, key, { mapMiles: this.mapMiles, domain, id }));
     }
     if (m && m[1] === 'short' && this.shortRange) {
       const [, , init, key, hourText] = m, run = this.shortRange.run(init), hour = Number(hourText);

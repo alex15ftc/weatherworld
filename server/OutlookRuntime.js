@@ -186,6 +186,11 @@ export class OutlookRuntime {
 
   // The outlook runs as the model page's ensemble: the issues kept, and one issue's runs and their storms.
   ensembleList(engine = this.runtime.engine) { return { model: 'outlook ensemble', running: this.running ? { issuedHourUtc: this.running.issuedHourUtc, hours: this.running.hours } : null, issues: this.ensembles.filter(e => e.engine === engine).map(e => ({ issuedHourUtc: e.issuedHourUtc, hours: e.hours, runs: e.runs.length, full: e.runs.filter(r => r.cheap === null).length })) }; }
+  // One kept issue as held (the game's ensemble products read it: server/GameFields.js); the newest when none is named.
+  ensemble(issued, engine = this.runtime.engine) {
+    const kept = this.ensembles.filter(e => e.engine === engine);
+    return (issued === undefined || issued === null || issued === '' ? kept.at(-1) : kept.find(k => k.issuedHourUtc === Number(issued))) ?? null;
+  }
   ensembleTracks(issued, engine = this.runtime.engine) {
     const kept = this.ensembles.filter(e => e.engine === engine), e = issued === undefined || issued === null || issued === '' ? kept.at(-1) : kept.find(k => k.issuedHourUtc === Number(issued));
     // (each full run's daily highest VTP goes as base64 bytes, VTP x10 per cell, row by row: ~3.3 KB a day)

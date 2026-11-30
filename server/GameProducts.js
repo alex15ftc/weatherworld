@@ -39,7 +39,7 @@
 //   reports.day.<N>                 one convective day's storm reports, and its tornadoes that have
 //                                   lifted, each with its rating and track (12Z to 12Z)
 //   analysis.*, model.short*,        the mesoanalysis fields and the short and long range models (server/GameFields.js);
-//   model.long*
+//   model.long*, model.ensemble*  (and the outlook ensemble)
 //                                   analysis.<key> is asked for and listed while asked, like the radar's
 //   survey.<tornado id>             one lifted tornado's damage survey (DAT): its EF contours and
 //                                   damage points; survey.indicators: the damage indicators' tables
@@ -444,6 +444,11 @@ export class GameProducts {
         source: () => { const meta = fields.shortRange?.meta(); return meta ? `${meta.initHourUtc}:${meta.readyHours}:${meta.partial}` : 'none'; },
         sourceRef: () => fields.shortRange?.engine ?? null,
         build: () => fields.modelIndex()
+      });
+      this.producers.set('model.ensemble', {
+        source: () => { const o = fields.outlooks, e = o?.ensemble(); return e ? `${e.issuedHourUtc}:${o.ensembleList().issues.length}` : (o?.running ? 'running' : 'none'); },
+        sourceRef: () => fields.outlooks?.runtime?.engine ?? null,
+        build: () => fields.ensembleIndex()
       });
       this.producers.set('model.long', {
         source: () => { const run = fields.longRange?.latest(); return run ? `${run.initHourUtc}:${run.partial ? run.readyHours : run.hours}:${run.soundings?.length ?? 0}` : 'none'; },

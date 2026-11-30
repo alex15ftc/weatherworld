@@ -96,7 +96,7 @@ const longRange = process.env.WEATHER_LONG_RANGE === 'off' ? null : new LongRang
 // Storm reports and damage surveys, from the live world's daily storm log (ReportsRuntime.js).
 const reports = new ReportsRuntime({ runtime });
 // The products as the Roblox place draws them (GameProducts.js).
-const gameFields = new GameFields({ surface: () => { if (surface.atmosphere !== runtime.engine) surface.attach(runtime.engine); return surface; }, shortRange, longRange });
+const gameFields = new GameFields({ surface: () => { if (surface.atmosphere !== runtime.engine) surface.attach(runtime.engine); return surface; }, shortRange, longRange, ensemble: () => outlooks });
 const gameProducts = new GameProducts({ runtime, outlooks, mesoscale, warnings, reports, fields: gameFields });
 // Every watch, discussion and warning issued, for the public pages and the Discord posts (ProductArchive.js).
 const archive = new ProductArchive({ runtime, products: gameProducts, layer: () => countiesFor(runtime.engine?.world), pictures: number => mesoscale?.picture(number) ?? null, file: statePath ? path.join(path.dirname(statePath), 'products.bin') : null });
