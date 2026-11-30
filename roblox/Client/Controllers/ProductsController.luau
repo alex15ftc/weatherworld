@@ -49,14 +49,18 @@ local TABS = 56 -- the phone layout's tab bar
 local MIN_MAP = 420 -- the narrowest map the wide layout leaves; under it the screen takes the phone layout
 local READOUT = 34
 
--- The dock's groups, top to bottom: a name and the layers it holds (by key).
+-- The dock, top to bottom: one button a map layer (by key). A button picked turns its layer on; picked again,
+-- off. The panel beside it holds the options of every layer that is on, in this order.
 local GROUPS = {
 	{ name = "Outlook", layers = { "outlook" } },
 	{ name = "Radar", layers = { "radar" } },
 	{ name = "Satellite", layers = { "satellite" } },
-	{ name = "Alerts", layers = { "warnings", "watches", "discussions" } },
+	{ name = "Warnings", layers = { "warnings" } },
+	{ name = "Watches", layers = { "watches" } },
+	{ name = "Discussions", layers = { "discussions" } },
 	{ name = "Analysis", layers = { "analysis" } },
-	{ name = "Reports", layers = { "reports", "damage" } },
+	{ name = "Reports", layers = { "reports" } },
+	{ name = "Damage", layers = { "damage" } },
 	{ name = "Chasers", layers = { "chasers" } },
 }
 
@@ -69,7 +73,7 @@ local detail: Layer.Detail? = nil
 local detailBox: Frame
 local legendBox: Frame
 local byKey: { [string]: Layer.Layer } = {}
-local switches: { [string]: Frame } = {} -- each layer's switch row in its group's panel
+local panelHint: TextLabel -- the panel's line while no layer is on
 local dockButtons: { [string]: TextButton } = {}
 local dockDots: { [string]: Frame } = {}
 local openGroup: string? = "Radar"
@@ -371,32 +375,39 @@ local function groupOf(key: string): any
 	return nil
 end
 
--- The dock's marks: the open group's edge, and a dot on each group with a layer on.
+-- Whether a dock button's layer is on.
+local function groupOn(group: any): boolean
+	local any = false
+	for _, key in group.layers do
+		any = any or (byKey[key] ~= nil and byKey[key].enabled)
+	end
+	return any
+end
+
+-- The dock's marks: a button picked (its layer on) has the accent's soft fill and edge, and a dot.
 local function renderDock()
 	for _, group in GROUPS do
-		local any = false
-		for _, key in group.layers do
-			any = any or (byKey[key] ~= nil and byKey[key].enabled)
-		end
-		dockDots[group.name].Visible = any
+		local on = groupOn(group)
+		dockDots[group.name].Visible = on
 		local button = dockButtons[group.name]
-		Ui.setOn(button, openGroup == group.name)
-		button.TextColor3 = if openGroup == group.name or any then Ui.TEXT else Ui.MUTED
+		Ui.setOn(button, on)
+		button.TextColor3 = if on then Ui.TEXT else Ui.MUTED
+		button.Font = if on then Ui.FONT_BOLD else Ui.FONT_MEDIUM
 	end
 end
 
--- The open group's panel: each of its layers' switch, and its options while it is on.
+-- The panel: the options of every layer that is on (each in its group), or the model's on the Models page.
 local function renderPanel()
 	local models = page == "models"
+	local anyOn = false
 	for _, layer in layers do
-		local group = groupOf(layer.key)
-		local shown = if models then layer.key == "models" else group ~= nil and group.name == openGroup
-		-- (every layer of the live map has its own switch; the Models page is the model, nothing to switch)
-		switches[layer.key].Visible = shown and not models
-		cards[layer.key].Visible = shown and not models
-		layer.options.Visible = shown and layer.enabled
+		local onMap = groupOf(layer.key) ~= nil
+		cards[layer.key].Visible = not models and onMap and layer.enabled
+		layer.options.Visible = if models then layer.key == "models" else onMap and layer.enabled
+		anyOn = anyOn or (onMap and layer.enabled)
 	end
-	panelTitle.Text = string.upper(if models then "Models" else openGroup or "")
+	panelHint.Visible = not models and not anyOn
+	panelTitle.Text = if models then "MODELS" else "LAYERS ON"
 	showPage(page)
 	renderDock()
 	relayout()
@@ -409,41 +420,36 @@ local function setEnabled(layer: Layer.Layer, on: boolean)
 		detail = nil
 		renderDetail()
 	end
-	-- (the switch is drawn again with its new state)
-	local row = switches[layer.key]
-	if row then
-		Ui.clear(row)
-		Ui.switch(row, layer.name, on, function()
-			setEnabled(layer, not layer.enabled)
-		end)
-	end
 	renderPanel()
 	redraw()
 end
 
--- Picking a dock group: shows its panel (and turns its first layer on if none is). In the phone layout the panel
--- is a sheet over the map, and picking its group again closes it.
+-- Picking a dock button: its layer on (and its options in the panel); picked again, off. In the phone layout the
+-- panel is a sheet over the map: turning a layer on opens it, and it closes once no layer is on.
 local function pickGroup(name: string)
-	if narrow then
-		if sheet == "panel" and openGroup == name then
-			sheet = nil
-			renderPanel()
-			return
-		end
-		sheet = "panel"
-		detail = nil
-		renderDetail()
-	end
-	openGroup = name
 	for _, group in GROUPS do
 		if group.name == name then
-			local any = false
+			local on = not groupOn(group)
 			for _, key in group.layers do
-				any = any or byKey[key].enabled
+				setEnabled(byKey[key], on)
 			end
-			if not any then
-				setEnabled(byKey[group.layers[1]], true)
+			if on then
+				openGroup = name
+				if narrow then
+					sheet = "panel"
+					detail = nil
+					renderDetail()
+				end
 			end
+		end
+	end
+	if narrow and sheet == "panel" then
+		local anyOn = false
+		for _, group in GROUPS do
+			anyOn = anyOn or groupOn(group)
+		end
+		if not anyOn then
+			sheet = nil
 		end
 	end
 	renderPanel()
@@ -678,7 +684,7 @@ local function build(): ScreenGui
 		button.BackgroundColor3 = Ui.PAGE
 		button.AutoButtonColor = true
 		button.Font = Ui.FONT_MEDIUM
-		button.TextSize = 14
+		button.TextSize = 13
 		button.TextColor3 = Ui.MUTED
 		button.Text = group.name
 		button:SetAttribute("TestId", `dock:{group.name}`)
@@ -745,7 +751,7 @@ local function build(): ScreenGui
 		return button
 	end
 
-	-- The picked group's panel (or the model's): its name, then its layers (switches and options), scrolling. In the
+	-- The panel: the groups of the layers that are on (or the model's options), scrolling. In the
 	-- phone layout it is a sheet with a close button.
 	panel = glass(ui, "Panel")
 	panelTitle = label(panel, "", 13, Ui.FONT_BOLD, Ui.MUTED)
@@ -955,11 +961,7 @@ local function build(): ScreenGui
 			mapButtons.Visible = true
 			mapButtons.Position = UDim2.new(1, -(EDGE + 8), 0, top + 8)
 		end
-		for _, group in GROUPS do
-			local button = dockButtons[group.name]
-			local open = openGroup == group.name and (not narrow or sheet == "panel")
-			Ui.setOn(button, open)
-		end
+		renderDock()
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		relayout()
@@ -967,15 +969,14 @@ local function build(): ScreenGui
 
 	MapCanvas.mount(mapHolder, readout)
 
-	-- The layers, each with its switch row (shown in a group of several) above its options.
+	-- The layers, each a group in the panel (its name, its options) shown while it is on.
+	panelHint = Ui.text(column, "Pick a layer on the left to put it on the map; pick it again to take it off. The options of each layer that is on show here.", { size = 13, colour = Ui.MUTED })
 	local context2 = context
 	local function make(key: string, new: (Frame) -> any): any
 		-- (the Models layer lays out its own groups, as the website's Models page; the others sit in theirs)
 		local card = Ui.group(column)
 		cards[key] = card
-		Ui.heading(card, if key == "models" then "Model" else key)
-		local row = Ui.section(card)
-		switches[key] = row
+		Ui.heading(card, key)
 		local layer = new((if key == "models" then column else card) :: any)
 		local heading = card:FindFirstChildOfClass("TextLabel")
 		if heading then
