@@ -1,0 +1,1176 @@
+--!strict
+--[[
+	(2026-11-28) The Sounding Lab: set up a sounding with sliders (or by typing values), watch the Skew-T and
+	hodograph redraw, read it as a forecaster would, and spawn a storm in it with the storm lab's own physics.
+
+	  Controls (left)  every value has a slider and a number box (Controls.luau): the surface air, the mixed
+	                   layer and cap, the lapse rates, moisture aloft and the wind at the surface, 1, 3, 6, 9 and
+	                   12 km. Any change rebuilds the profile (Presets.build) and redraws.
+	  Hodograph        its dots are the wind controls: drag one and its direction and speed follow.
+	  Skew-T           the surface temperature and dew point dots are the surface controls. The other dots
+	                   fine-tune single levels (neighbours follow; Shift moves one level alone); the next slider
+	                   change rebuilds the profile and replaces them.
+	  Import (paste)    reads a real sounding (University of Wyoming text, SPC/SHARPpy, CSV, JSON); a slider change goes back
+	                   to the controls' profile.
+	  Spawn storm      sends the sounding to the server, which plans the storm lab's next storm in it.
+	  Import           a share code from the website's sounding view ("Send to the game": the server fetches it,
+	                   SoundingLabImport) or pasted text: Wyoming, SPC/SHARPpy, CSV or the High Risk JSON file.
+	  Hub              back to the High Risk hub (Shared/Places), in the Lab place only.
+
+	(2026-11-30) Styled as "Storm Glass", the website's look (roblox/Client/Modules/Products/Ui.luau): dark glass
+	panels with a soft edge, buttons with an edge, the accent for the one main action, mono headings. The
+	diagrams keep the weather's own colours.
+
+	The diagrams' backgrounds are drawn once into EditableImages (frames if one can't be made); the profile
+	lines are pooled frames.
+
+	Toggle with the "Sounding Lab" button or the K key.
+]]
+
+local AssetService = game:GetService("AssetService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local LabFolder = Shared:WaitForChild("SoundingLab")
+local Analysis = require(LabFolder:WaitForChild("Analysis")) :: any
+local Controls = require(LabFolder:WaitForChild("Controls")) :: any
+local Parse = require(LabFolder:WaitForChild("Parse")) :: any
+local Diagram = require(LabFolder:WaitForChild("Diagram")) :: any
+local Sounding = require(Shared:WaitForChild("Tornado"):WaitForChild("Sounding")) :: any
+
+local spawnRemote = ReplicatedStorage:WaitForChild("SoundingLabSpawn") :: RemoteEvent
+local statusRemote = ReplicatedStorage:WaitForChild("SoundingLabStatus") :: RemoteEvent
+
+local player = Players.LocalPlayer
+local KT = 0.514444
+
+-- ─── style ────────────────────────────────────────────────────────────────────
+local C = {
+	-- Storm Glass (Ui.luau)
+	panel = Color3.fromRGB(17, 26, 43),
+	plot = Color3.fromRGB(11, 18, 32),
+	border = Color3.fromRGB(27, 39, 64),
+	line = Color3.fromRGB(36, 50, 74),
+	text = Color3.fromRGB(232, 238, 246),
+	dim = Color3.fromRGB(147, 162, 183),
+	head = Color3.fromRGB(147, 162, 183),
+	button = Color3.fromRGB(11, 18, 32),
+	buttonOn = Color3.fromRGB(18, 50, 74),
+	accent = Color3.fromRGB(76, 201, 240),
+	accentInk = Color3.fromRGB(11, 18, 32),
+	track = Color3.fromRGB(36, 50, 74),
+	fill = Color3.fromRGB(76, 201, 240),
+	-- the diagrams: the weather's own colours
+	iso = Color3.fromRGB(70, 82, 104),
+	zero = Color3.fromRGB(70, 140, 220),
+	dry = Color3.fromRGB(150, 100, 55),
+	moist = Color3.fromRGB(60, 130, 80),
+	mix = Color3.fromRGB(60, 120, 130),
+	temp = Color3.fromRGB(235, 70, 60),
+	dew = Color3.fromRGB(60, 200, 90),
+	parcel = Color3.fromRGB(240, 220, 120),
+	h03 = Color3.fromRGB(235, 70, 60),
+	h36 = Color3.fromRGB(70, 200, 90),
+	h69 = Color3.fromRGB(230, 210, 70),
+	h912 = Color3.fromRGB(80, 200, 230),
+	rm = Color3.fromRGB(255, 120, 110),
+	lm = Color3.fromRGB(120, 160, 255),
+}
+local FONT = Enum.Font.BuilderSansMedium
+local FONT_BOLD = Enum.Font.BuilderSansBold
+local MONO = Enum.Font.RobotoMono
+local FACE_MONO_BOLD = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold)
+
+local PANEL_W, PANEL_H = 1240, 690
+local CTRL_X, CTRL_Y, CTRL_W, CTRL_H = 12, 50, 300, 628
+local SKEW_X, SKEW_Y, SKEW_W, SKEW_H = 362, 50, 500, 500
+local HODO_X, HODO_Y, HODO_S = 880, 50, 348
+local READ_X, READ_Y, READ_W, READ_H = 880, 410, 348, 268
+
+local function heightColor(z: number): Color3
+	return if z <= 3000 then C.h03 elseif z <= 6000 then C.h36 elseif z <= 9000 then C.h69 else C.h912
+end
+
+-- ─── building blocks ─────────────────────────────────────────────────────────
+local function make(className: string, props: { [string]: any }, parent: Instance?): any
+	local inst = Instance.new(className)
+	for k, v in props do
+		(inst :: any)[k] = v
+	end
+	if parent then
+		inst.Parent = parent
+	end
+	return inst
+end
+
+local function corner(parent: Instance, r: number)
+	make("UICorner", { CornerRadius = UDim.new(0, r) }, parent)
+end
+
+local function label(parent: Instance, text: string, x: number, y: number, w: number, h: number, props: { [string]: any }?): TextLabel
+	local l = make("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		Font = FONT,
+		TextSize = 12,
+		TextColor3 = C.dim,
+		Text = text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, parent)
+	for k, v in props or {} do
+		(l :: any)[k] = v
+	end
+	return l
+end
+
+-- A Storm Glass button: dark with an edge; `primary` fills it with the accent (the one main action).
+local function button(parent: Instance, text: string, x: number, y: number, w: number, h: number, primary: boolean?): TextButton
+	local b = make("TextButton", {
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = if primary then C.accent else C.button,
+		AutoButtonColor = true,
+		Font = if primary then FONT_BOLD else FONT,
+		TextSize = 14,
+		TextColor3 = if primary then C.accentInk else C.text,
+		Text = text,
+	}, parent)
+	corner(b, 10)
+	make("UIStroke", { Color = if primary then C.accent else C.line, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
+	return b
+end
+
+-- A mono heading, as the website's.
+local function heading(parent: Instance, text: string, x: number, y: number, w: number, h: number, size: number?): TextLabel
+	return make("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		FontFace = FACE_MONO_BOLD,
+		TextSize = size or 11,
+		TextColor3 = C.head,
+		Text = text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, parent)
+end
+
+local function isPress(input: InputObject): boolean
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+
+-- A line segment drawn as a rotated frame.
+local function placeSegment(f: Frame, x1: number, y1: number, x2: number, y2: number, thick: number)
+	local dx, dy = x2 - x1, y2 - y1
+	local len = math.sqrt(dx * dx + dy * dy)
+	f.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
+	f.Size = UDim2.fromOffset(len + thick * 0.5, thick)
+	f.Rotation = math.deg(math.atan2(dy, dx))
+	f.Visible = len > 0.01
+end
+
+local function newSegment(parent: Instance, color: Color3, transparency: number, z: number): Frame
+	return make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = color,
+		BackgroundTransparency = transparency,
+		BorderSizePixel = 0,
+		ZIndex = z,
+	}, parent)
+end
+
+--[[
+	A canvas for a diagram's background: an EditableImage the size of the box when one can be made (one image in
+	place of thousands of frames), else frames. `line` draws a clipped polyline in pixels; `clear` wipes it.
+]]
+type Canvas = {
+	line: (pts: { { number } }, color: Color3, transparency: number, thick: number) -> (),
+	clear: () -> (),
+	holder: Frame,
+	image: boolean,
+}
+local function newCanvas(parent: Instance, w: number, h: number, background: Color3): Canvas
+	local holder = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1 }, parent)
+	local ok, img = pcall(function()
+		return (AssetService :: any):CreateEditableImage({ Size = Vector2.new(w, h) })
+	end)
+	if ok and img then
+		local shown = pcall(function()
+			make("ImageLabel", {
+				BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1),
+				ImageContent = (Content :: any).fromObject(img),
+				ZIndex = 1,
+			}, holder)
+		end)
+		if shown then
+			local function clear()
+				img:DrawRectangle(Vector2.zero, Vector2.new(w, h), background, 0, Enum.ImageCombineType.Overwrite)
+			end
+			clear()
+			-- (DrawLine refuses any point outside the image: every point is held to its last pixel)
+			local function inside(x: number, y: number): Vector2
+				return Vector2.new(math.clamp(math.floor(x + 0.5), 0, w - 1), math.clamp(math.floor(y + 0.5), 0, h - 1))
+			end
+			return {
+				holder = holder,
+				image = true,
+				clear = clear,
+				line = function(pts, color, transparency, thick)
+					for i = 2, #pts do
+						local a1, b1, a2, b2 = Diagram.clip(pts[i - 1][1], pts[i - 1][2], pts[i][1], pts[i][2], w - 1, h - 1)
+						if a1 then
+							pcall(function() -- (a background line is never worth stopping the lab for)
+								local p1 = inside(a1, b1 :: number)
+								local p2 = inside(a2 :: number, b2 :: number)
+								img:DrawLine(p1, p2, color, transparency, Enum.ImageCombineType.BlendSourceOver)
+								if thick > 1.2 then
+									-- (a second line beside it for a thicker one, on the side that stays inside)
+									local dx, dy = math.abs(p2.X - p1.X), math.abs(p2.Y - p1.Y)
+									local ox, oy = if dx > dy then 0 else 1, if dx > dy then 1 else 0
+									if math.max(p1.X, p2.X) + ox > w - 1 or math.max(p1.Y, p2.Y) + oy > h - 1 then
+										ox, oy = -ox, -oy
+									end
+									img:DrawLine(inside(p1.X + ox, p1.Y + oy), inside(p2.X + ox, p2.Y + oy), color, transparency, Enum.ImageCombineType.BlendSourceOver)
+								end
+							end)
+						end
+					end
+				end,
+			}
+		end
+		pcall(function()
+			img:Destroy()
+		end)
+	end
+	-- (frames)
+	return {
+		holder = holder,
+		image = false,
+		clear = function()
+			holder:ClearAllChildren()
+		end,
+		line = function(pts, color, transparency, thick)
+			for i = 2, #pts do
+				local a1, b1, a2, b2 = Diagram.clip(pts[i - 1][1], pts[i - 1][2], pts[i][1], pts[i][2], w, h)
+				if a1 then
+					placeSegment(newSegment(holder, color, transparency, 2), a1, b1 :: number, a2 :: number, b2 :: number, thick)
+				end
+			end
+		end,
+	}
+end
+
+-- A pool of segments for lines redrawn on every change.
+type Pool = { parent: Instance, color: Color3, thick: number, transparency: number, z: number, frames: { Frame }, used: number }
+local function newPool(parent: Instance, color: Color3, thick: number, transparency: number, z: number): Pool
+	return { parent = parent, color = color, thick = thick, transparency = transparency, z = z, frames = {}, used = 0 }
+end
+local function poolBegin(p: Pool)
+	p.used = 0
+end
+local function poolSeg(p: Pool, x1: number, y1: number, x2: number, y2: number, w: number, h: number, color: Color3?)
+	local a1, b1, a2, b2 = Diagram.clip(x1, y1, x2, y2, w, h)
+	if not a1 then
+		return
+	end
+	p.used += 1
+	local f = p.frames[p.used]
+	if not f then
+		f = newSegment(p.parent, p.color, p.transparency, p.z)
+		p.frames[p.used] = f
+	end
+	f.BackgroundColor3 = color or p.color
+	placeSegment(f, a1, b1 :: number, a2 :: number, b2 :: number, p.thick)
+end
+local function poolEnd(p: Pool)
+	for i = p.used + 1, #p.frames do
+		p.frames[i].Visible = false
+	end
+end
+
+local function dot(parent: Instance, color: Color3, size: number, z: number, text: string?): TextButton
+	local d = make("TextButton", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundColor3 = color,
+		AutoButtonColor = false,
+		Text = text or "",
+		TextSize = 9,
+		Font = FONT_BOLD,
+		TextColor3 = Color3.new(0, 0, 0),
+		ZIndex = z,
+	}, parent)
+	corner(d, size)
+	return d
+end
+
+-- ─── the window ──────────────────────────────────────────────────────────────
+local gui = make("ScreenGui", { Name = "SoundingLab", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 20 }, player:WaitForChild("PlayerGui"))
+
+local toggle = button(gui, "Sounding Lab", 12, 10, 130, 36) -- (top left: the storm lab's damage survey sits top right)
+-- back to the hub, in the Lab place only (Shared/Places)
+local placesModule = Shared:FindFirstChild("Places")
+local Places = if placesModule and placesModule:IsA("ModuleScript") then require(placesModule) :: any else nil
+local hubButton = button(gui, "◀  Hub", 150, 10, 96, 36)
+hubButton.Visible = Places ~= nil and Places.here() == "lab"
+
+local panel = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(PANEL_W, PANEL_H),
+	BackgroundColor3 = C.panel,
+	BackgroundTransparency = 0.04,
+	Active = true,
+	Visible = false,
+}, gui)
+corner(panel, 14)
+make("UIStroke", { Color = C.border, Thickness = 1 }, panel)
+local uiScale = make("UIScale", {}, panel)
+local function rescale()
+	local cam = workspace.CurrentCamera
+	if cam then
+		local v = cam.ViewportSize
+		uiScale.Scale = math.min(1, (v.X - 40) / PANEL_W, (v.Y - 80) / PANEL_H)
+	end
+end
+rescale()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+end
+
+heading(panel, "SOUNDING LAB", 16, 10, 220, 30, 16).TextColor3 = C.text
+local resetButton = button(panel, "Reset", 548, 8, 80, 34)
+local pasteButton = button(panel, "Import", 636, 8, 100, 34)
+local randomButton = button(panel, "Use random", 744, 8, 108, 34)
+local efButton = button(panel, "EF: Auto", 860, 8, 100, 34)
+local spawnButton = button(panel, "Spawn storm", 968, 8, 214, 34, true)
+local closeButton = button(panel, "✕", 1190, 8, 38, 34)
+
+-- ─── state ───────────────────────────────────────────────────────────────────
+local values: { [string]: number } = table.clone(Controls.DEFAULT)
+local rows: { { number } } = {}
+local result: any = nil
+local source = "controls" -- "controls", "edited" (hand-edited levels), "pasted"
+local efChoice = "Auto"
+local EF_CHOICES = { "Auto", "EF0", "EF1", "EF2", "EF3", "EF4", "EF5", "Random" }
+local dirty = false -- redraw wanted
+local rebuild = false -- rows to be rebuilt from the controls first
+local setControl: (key: string, x: number, fromUser: boolean) -> ()
+
+-- ─── the controls column ─────────────────────────────────────────────────────
+local ctrlScroll = make("ScrollingFrame", {
+	Position = UDim2.fromOffset(CTRL_X, CTRL_Y),
+	Size = UDim2.fromOffset(CTRL_W, CTRL_H),
+	BackgroundColor3 = C.plot,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 5,
+	VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
+	CanvasSize = UDim2.fromOffset(0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+}, panel)
+make("UIStroke", { Color = C.border }, ctrlScroll)
+
+type Row = { track: Frame, fill: Frame, knob: Frame, box: TextBox }
+local controlRows: { [string]: Row } = {}
+local sliderDrag: string? = nil
+
+local function fmtValue(key: string, x: number): string
+	local c = Controls.get(key)
+	if c and c.step >= 1 then
+		return string.format("%d", math.floor(x + 0.5))
+	end
+	return string.format("%.1f", x)
+end
+
+local function showControl(key: string)
+	local r, c = controlRows[key], Controls.get(key)
+	if not (r and c) then
+		return
+	end
+	local k = (values[key] - c.min) / (c.max - c.min)
+	r.fill.Size = UDim2.fromScale(k, 1)
+	r.knob.Position = UDim2.fromScale(k, 0.5)
+	if not r.box:IsFocused() then
+		r.box.Text = fmtValue(key, values[key])
+	end
+end
+
+do
+	local y = 6
+	local lastGroup = ""
+	for _, c in Controls.list do
+		if c.group ~= lastGroup then
+			lastGroup = c.group
+			y += if y > 6 then 6 else 0
+			heading(ctrlScroll, string.upper(c.group), 10, y, 260, 16)
+			y += 20
+		end
+		local rowY = y
+		label(ctrlScroll, c.label, 10, rowY, 92, 22, { TextColor3 = C.text, TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd })
+		local track = make("Frame", {
+			Position = UDim2.fromOffset(104, rowY + 8),
+			Size = UDim2.fromOffset(98, 6),
+			BackgroundColor3 = C.track,
+			BorderSizePixel = 0,
+			Active = true,
+		}, ctrlScroll)
+		corner(track, 3)
+		local fill = make("Frame", { Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = C.fill, BorderSizePixel = 0 }, track)
+		corner(fill, 3)
+		local knob = make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(12, 12),
+			BackgroundColor3 = C.text,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+		}, track)
+		corner(knob, 6)
+		-- (a taller invisible hit area over the thin track)
+		local hit = make("TextButton", {
+			BackgroundTransparency = 1,
+			Text = "",
+			Position = UDim2.fromOffset(98, rowY),
+			Size = UDim2.fromOffset(110, 22),
+			ZIndex = 4,
+		}, ctrlScroll)
+		local box = make("TextBox", {
+			Position = UDim2.fromOffset(212, rowY + 1),
+			Size = UDim2.fromOffset(46, 20),
+			BackgroundColor3 = C.button,
+			TextColor3 = C.text,
+			Font = MONO,
+			TextSize = 12,
+			ClearTextOnFocus = false,
+			Text = "",
+		}, ctrlScroll)
+		corner(box, 4)
+		label(ctrlScroll, c.unit, 262, rowY, 34, 22, { TextSize = 10 })
+		controlRows[c.key] = { track = track, fill = fill, knob = knob, box = box }
+		local key = c.key
+		hit.InputBegan:Connect(function(input: InputObject)
+			if isPress(input) then
+				sliderDrag = key
+				local ax, aw = track.AbsolutePosition.X, track.AbsoluteSize.X
+				setControl(key, c.min + math.clamp((input.Position.X - ax) / aw, 0, 1) * (c.max - c.min), true)
+			end
+		end)
+		box.FocusLost:Connect(function()
+			local n = tonumber((box.Text:gsub("[^%d%.%-]", "")))
+			if n then
+				setControl(key, n, true)
+			end
+			showControl(key)
+		end)
+		y += 26
+	end
+	make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(1, 8) }, ctrlScroll)
+end
+
+-- ─── the Skew-T ──────────────────────────────────────────────────────────────
+local skewBox = make("Frame", {
+	Position = UDim2.fromOffset(SKEW_X, SKEW_Y),
+	Size = UDim2.fromOffset(SKEW_W, SKEW_H),
+	BackgroundColor3 = C.plot,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+}, panel)
+make("UIStroke", { Color = C.border }, skewBox)
+local skewCanvas = newCanvas(skewBox, SKEW_W, SKEW_H, C.plot)
+
+do
+	local W, H = SKEW_W, SKEW_H
+	local function curve(list: { { number } }, every: number): { { number } }
+		local pts = {}
+		for k, pt in list do
+			if (k - 1) % every == 0 or k == #list then
+				local x, y = Diagram.point(pt[2], pt[1], W, H)
+				table.insert(pts, { x, y })
+			end
+		end
+		return pts
+	end
+	for theta = 250, 480, 10 do
+		skewCanvas.line(curve(Diagram.dryAdiabat(theta), if skewCanvas.image then 1 else 2), C.dry, 0.55, 1)
+	end
+	for t = -16, 36, 4 do
+		skewCanvas.line(curve(Diagram.moistAdiabat(t), if skewCanvas.image then 1 else 3), C.moist, 0.55, 1)
+	end
+	for _, wv in { 2, 4, 8, 12, 16, 20, 28 } do
+		skewCanvas.line(curve(Diagram.mixingLine(wv), 1), C.mix, 0.5, 1)
+	end
+	for t = -120, 50, 10 do
+		local x1, y1 = Diagram.point(t, Diagram.P_BOTTOM, W, H)
+		local x2, y2 = Diagram.point(t, Diagram.P_TOP, W, H)
+		skewCanvas.line({ { x1, y1 }, { x2, y2 } }, if t == 0 then C.zero else C.iso, if t == 0 then 0.1 else 0.35, if t == 0 then 2 else 1)
+		if t >= Diagram.T_LEFT and t <= Diagram.T_LEFT + Diagram.T_SPAN then
+			label(panel, tostring(t), SKEW_X + x1 - 12, SKEW_Y + SKEW_H + 2, 24, 14, { TextXAlignment = Enum.TextXAlignment.Center, TextSize = 11 })
+		end
+	end
+	for _, p in { 1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100 } do
+		local y = H - Diagram.up(p, H)
+		skewCanvas.line({ { 0, y }, { W, y } }, C.iso, 0.25, 1)
+		label(panel, tostring(p), SKEW_X - 40, SKEW_Y + y - 7, 36, 14, { TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11 })
+	end
+	label(panel, "hPa", SKEW_X - 40, SKEW_Y - 14, 36, 14, { TextXAlignment = Enum.TextXAlignment.Right, TextSize = 11 })
+	label(panel, "°C", SKEW_X + SKEW_W + 4, SKEW_Y + SKEW_H + 2, 30, 14, { TextSize = 11 })
+end
+
+local tempPool = newPool(skewBox, C.temp, 3, 0, 5)
+local dewPool = newPool(skewBox, C.dew, 3, 0, 5)
+local parcelPool = newPool(skewBox, C.parcel, 1.5, 0.15, 4)
+local levelMarks: { [string]: TextLabel } = {}
+for _, key in { "LCL", "LFC", "EL" } do
+	levelMarks[key] = label(skewBox, "— " .. key, SKEW_W - 60, 0, 58, 14, { TextColor3 = C.parcel, TextSize = 11, ZIndex = 6, Visible = false })
+end
+local tempDots: { TextButton } = {}
+local dewDots: { TextButton } = {}
+
+-- ─── the hodograph ───────────────────────────────────────────────────────────
+local hodoBox = make("Frame", {
+	Position = UDim2.fromOffset(HODO_X, HODO_Y),
+	Size = UDim2.fromOffset(HODO_S, HODO_S),
+	BackgroundColor3 = C.plot,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+}, panel)
+make("UIStroke", { Color = C.border }, hodoBox)
+local hodoCanvas = newCanvas(hodoBox, HODO_S, HODO_S, C.plot)
+local hodoLabels = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 2 }, hodoBox)
+local hodoPool = newPool(hodoBox, C.h03, 3, 0, 5)
+local hodoRange = 40 -- m/s at the box's edge
+local hodoDrawnRange = -1
+
+local function hodoXY(u: number, v: number): (number, number)
+	local r = (HODO_S / 2 - 8) / hodoRange
+	return HODO_S / 2 + u * r, HODO_S / 2 - v * r
+end
+local function hodoUV(x: number, y: number): (number, number)
+	local r = (HODO_S / 2 - 8) / hodoRange
+	return (x - HODO_S / 2) / r, (HODO_S / 2 - y) / r
+end
+
+local function drawHodoBack()
+	if hodoDrawnRange == hodoRange then
+		return
+	end
+	hodoDrawnRange = hodoRange
+	hodoCanvas.clear()
+	hodoLabels:ClearAllChildren()
+	local S = HODO_S
+	hodoCanvas.line({ { 0, S / 2 }, { S, S / 2 } }, C.iso, 0.2, 1)
+	hodoCanvas.line({ { S / 2, 0 }, { S / 2, S } }, C.iso, 0.2, 1)
+	local stepKt = if hodoRange / KT > 90 then 40 else 20
+	local kt = stepKt
+	while kt * KT <= hodoRange * 1.42 do
+		local pts = {}
+		for a = 0, 360, 4 do
+			local x, y = hodoXY(kt * KT * math.cos(math.rad(a)), kt * KT * math.sin(math.rad(a)))
+			table.insert(pts, { x, y })
+		end
+		hodoCanvas.line(pts, C.iso, 0.3, 1)
+		local lx, ly = hodoXY(kt * KT * 0.7071, -kt * KT * 0.7071)
+		label(hodoLabels, tostring(kt), lx + 2, ly, 30, 12, { TextSize = 10, ZIndex = 3 })
+		kt += stepKt
+	end
+	label(hodoLabels, "kt", 6, 4, 30, 12, { TextSize = 10, ZIndex = 3 })
+end
+
+local rmDot = dot(hodoBox, C.rm, 9, 7)
+local lmDot = dot(hodoBox, C.lm, 9, 7)
+local meanDot = dot(hodoBox, C.text, 7, 7)
+for _, d in { rmDot, lmDot, meanDot } do
+	d.Active = false
+end
+local rmLabel = label(hodoBox, "RM", 0, 0, 24, 12, { TextColor3 = C.rm, TextSize = 10, ZIndex = 7 })
+local lmLabel = label(hodoBox, "LM", 0, 0, 24, 12, { TextColor3 = C.lm, TextSize = 10, ZIndex = 7 })
+
+local WIND_HEIGHTS = Controls.WIND_HEIGHTS
+local hodoDots: { TextButton } = {}
+for i, z in WIND_HEIGHTS do
+	hodoDots[i] = dot(hodoBox, heightColor(z), 17, 8, if z == 0 then "S" else tostring(z // 1000))
+end
+
+-- ─── the readouts and status ─────────────────────────────────────────────────
+local readScroll = make("ScrollingFrame", {
+	Position = UDim2.fromOffset(READ_X, READ_Y),
+	Size = UDim2.fromOffset(READ_W, READ_H),
+	BackgroundColor3 = C.plot,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 4,
+	VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
+	CanvasSize = UDim2.fromOffset(0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+}, panel)
+make("UIStroke", { Color = C.border }, readScroll)
+make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }, readScroll)
+local readout = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	Font = MONO,
+	TextSize = 12,
+	TextColor3 = C.text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	TextWrapped = true,
+	RichText = true,
+	Text = "",
+}, readScroll)
+
+local statusLabel = label(panel, "", SKEW_X, SKEW_Y + SKEW_H + 22, SKEW_W, PANEL_H - (SKEW_Y + SKEW_H + 22) - 10, {
+	TextWrapped = true,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	TextColor3 = C.text,
+	TextSize = 12,
+	RichText = true,
+})
+local sourceNote = ""
+local spawnNote = ""
+local serverNote = ""
+local function showStatus()
+	local parts = {}
+	for _, s in { sourceNote, spawnNote, serverNote } do
+		if s ~= "" then
+			table.insert(parts, s)
+		end
+	end
+	statusLabel.Text = table.concat(parts, "\n")
+end
+
+-- ─── the import dialog ───────────────────────────────────────────────────────
+-- A share code from the website ("Send to the game" in the sounding view's Export menu), or pasted text.
+local importRemote = ReplicatedStorage:WaitForChild("SoundingLabImport", 10) :: RemoteFunction?
+local pasteDialog = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(640, 520),
+	BackgroundColor3 = C.panel,
+	Visible = false,
+	ZIndex = 20,
+	Active = true,
+}, panel)
+corner(pasteDialog, 14)
+make("UIStroke", { Color = C.line }, pasteDialog)
+local function z<T>(g: T, n: number?): T
+	(g :: any).ZIndex = n or 21
+	return g
+end
+z(heading(pasteDialog, "IMPORT A SOUNDING", 16, 12, 400, 22, 13)).TextColor3 = C.text
+z(heading(pasteDialog, "SHARE CODE", 16, 44, 300, 16))
+z(label(pasteDialog, 'From the website: open a sounding, Export, then "Send to the game". Codes last 30 minutes.', 16, 60, 608, 20, { TextColor3 = C.dim, TextSize = 13 }))
+local codeBox = make("TextBox", {
+	Position = UDim2.fromOffset(16, 86),
+	Size = UDim2.fromOffset(200, 40),
+	BackgroundColor3 = C.plot,
+	TextColor3 = C.text,
+	FontFace = FACE_MONO_BOLD,
+	TextSize = 20,
+	ClearTextOnFocus = false,
+	PlaceholderText = "K7QX4M",
+	PlaceholderColor3 = Color3.fromRGB(70, 82, 104),
+	Text = "",
+	ZIndex = 21,
+}, pasteDialog)
+corner(codeBox, 10)
+make("UIStroke", { Color = C.line, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, codeBox)
+local codeLoad = z(button(pasteDialog, "Load code", 226, 86, 120, 40, true), 22)
+z(heading(pasteDialog, "OR PASTE A SOUNDING", 16, 142, 300, 16))
+z(label(pasteDialog, "University of Wyoming \"Text: List\", SPC/SHARPpy (%RAW% ... %END%), CSV (pres, hght, temp, dwpt, wdir, wspd kt) or the website's High Risk JSON file.", 16, 158, 608, 34, { TextWrapped = true, TextColor3 = C.dim, TextSize = 13 }))
+local pasteBox = make("TextBox", {
+	Position = UDim2.fromOffset(16, 198),
+	Size = UDim2.fromOffset(608, 236),
+	BackgroundColor3 = C.plot,
+	TextColor3 = C.text,
+	Font = MONO,
+	TextSize = 11,
+	MultiLine = true,
+	ClearTextOnFocus = false,
+	ClipsDescendants = true,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	PlaceholderText = "Paste here...",
+	Text = "",
+	ZIndex = 21,
+}, pasteDialog)
+corner(pasteBox, 10)
+make("UIStroke", { Color = C.line, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pasteBox)
+make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingTop = UDim.new(0, 6) }, pasteBox)
+local pasteMsg = z(label(pasteDialog, "", 16, 444, 400, 64, { TextWrapped = true, TextColor3 = C.rm, TextSize = 13, TextYAlignment = Enum.TextYAlignment.Top }))
+local pasteLoad = z(button(pasteDialog, "Load text", 424, 466, 100, 38), 22)
+local pasteCancel = z(button(pasteDialog, "Cancel", 532, 466, 92, 38), 22)
+
+-- ─── analysis and drawing ────────────────────────────────────────────────────
+local function copyRows(src: { { number } }): { { number } }
+	local out = table.create(#src)
+	for i, r in src do
+		out[i] = { r[1], r[2], r[3], r[4], r[5] }
+	end
+	return out
+end
+
+local function fmt(x: number?, pattern: string?): string
+	if x == nil or x ~= x then
+		return "  —"
+	end
+	return string.format(pattern or "%.0f", x)
+end
+
+type Drag = { kind: string, index: number, base: { { number } }, profile: any }
+local drag: Drag? = nil
+
+local function ensureDots()
+	for i = #tempDots + 1, #rows do
+		local td = dot(skewBox, C.temp, 9, 7)
+		local dd = dot(skewBox, C.dew, 9, 7)
+		tempDots[i], dewDots[i] = td, dd
+		local index = i
+		local function begin(kind: string)
+			return function(input: InputObject)
+				if isPress(input) then
+					drag = { kind = kind, index = index, base = copyRows(rows), profile = result and result.profile }
+				end
+			end
+		end
+		td.InputBegan:Connect(begin("T"))
+		dd.InputBegan:Connect(begin("Td"))
+	end
+	for i = 1, #tempDots do
+		tempDots[i].Visible = i <= #rows
+		dewDots[i].Visible = i <= #rows
+		-- (the surface dots are the surface controls: larger)
+		local s = if i == 1 then 13 else 9
+		tempDots[i].Size = UDim2.fromOffset(s, s)
+		dewDots[i].Size = UDim2.fromOffset(s, s)
+	end
+end
+
+for i, _ in WIND_HEIGHTS do
+	hodoDots[i].InputBegan:Connect(function(input: InputObject)
+		if isPress(input) then
+			drag = { kind = "wind", index = i, base = copyRows(rows), profile = nil }
+		end
+	end)
+end
+
+local function fitHodo()
+	-- the range from the wind up to 12 km, in steps of 20 kt so it doesn't jitter while a slider moves
+	local maxS = 20 * KT
+	if result then
+		for _, l in result.profile.levels do
+			if l.z <= 12500 then
+				maxS = math.max(maxS, math.sqrt(l.u * l.u + l.v * l.v))
+			end
+		end
+	end
+	local kt = math.max(40, math.ceil(maxS / KT * 1.12 / 20) * 20)
+	hodoRange = kt * KT
+	drawHodoBack()
+end
+
+local function drawSkew()
+	local W, H = SKEW_W, SKEW_H
+	poolBegin(tempPool)
+	poolBegin(dewPool)
+	for i, r in rows do
+		local x, y = Diagram.point(r[2], r[1], W, H)
+		local dx, dy = Diagram.point(r[3], r[1], W, H)
+		if i > 1 then
+			local q = rows[i - 1]
+			local px, py = Diagram.point(q[2], q[1], W, H)
+			local pdx, pdy = Diagram.point(q[3], q[1], W, H)
+			poolSeg(tempPool, px, py, x, y, W, H)
+			poolSeg(dewPool, pdx, pdy, dx, dy, W, H)
+		end
+		tempDots[i].Position = UDim2.fromOffset(x, y)
+		dewDots[i].Position = UDim2.fromOffset(dx, dy)
+	end
+	poolEnd(tempPool)
+	poolEnd(dewPool)
+	poolBegin(parcelPool)
+	if result then
+		local path = result.ml.path
+		for i = 2, #path, 2 do -- (dashed)
+			local ax, ay = Diagram.point(path[i - 1][2], path[i - 1][1], W, H)
+			local bx, by = Diagram.point(path[i][2], path[i][1], W, H)
+			poolSeg(parcelPool, ax, ay, bx, by, W, H)
+		end
+		local function mark(key: string, z: number?)
+			local m = levelMarks[key]
+			if not z then
+				m.Visible = false
+				return
+			end
+			local p = Analysis.at(result.profile, z)
+			m.Position = UDim2.fromOffset(W - 60, H - Diagram.up(p, H) - 7)
+			m.Visible = true
+		end
+		mark("LCL", result.ml.lcl)
+		mark("LFC", result.ml.lfc)
+		mark("EL", result.ml.el)
+	end
+	poolEnd(parcelPool)
+end
+
+local function drawHodo()
+	local S = HODO_S
+	local prof = result.profile
+	poolBegin(hodoPool)
+	local prevX, prevY
+	local z = 0
+	while z <= 12000 do
+		local _, _, _, _, u, v = Analysis.at(prof, z)
+		local x, y = hodoXY(u, v)
+		if prevX then
+			poolSeg(hodoPool, prevX, prevY, x, y, S, S, heightColor(z))
+		end
+		prevX, prevY = x, y
+		z += 250
+	end
+	poolEnd(hodoPool)
+	for i, hz in WIND_HEIGHTS do
+		local _, _, _, _, u, v = Analysis.at(prof, hz)
+		local x, y = hodoXY(u, v)
+		hodoDots[i].Position = UDim2.fromOffset(x, y)
+	end
+	local function place(d: GuiObject, l: GuiObject?, uv: { number })
+		local x, y = hodoXY(uv[1], uv[2])
+		d.Position = UDim2.fromOffset(x, y)
+		if l then
+			l.Position = UDim2.fromOffset(x + 7, y - 6)
+		end
+	end
+	place(rmDot, rmLabel, result.rm)
+	place(lmDot, lmLabel, result.lm)
+	place(meanDot, nil, result.mean)
+end
+
+local function windText(uv: { number }): string
+	local d, kt = Analysis.toDirSpeed(uv[1], uv[2])
+	return string.format("%03.0f°/%.0f kt", d, kt)
+end
+
+local function updateReadout()
+	local r = result
+	local s = {}
+	local function line(t: string)
+		table.insert(s, t)
+	end
+	local function head(t: string)
+		line(string.format('<font color="#93a2b7"><b>%s</b></font>', t))
+	end
+	line("<b>" .. r.mode .. "</b>  " .. r.modeNote)
+	line(r.efNote)
+	line("")
+	head("PARCELS          SB     ML     MU")
+	line(string.format("CAPE J/kg    %6s %6s %6s", fmt(r.sb.cape), fmt(r.ml.cape), fmt(r.mu.cape)))
+	line(string.format("CIN  J/kg    %6s %6s %6s", fmt(r.sb.cin), fmt(r.ml.cin), fmt(r.mu.cin)))
+	line(string.format("LCL  m       %6s %6s %6s", fmt(r.sb.lcl), fmt(r.ml.lcl), fmt(r.mu.lcl)))
+	line(string.format("LFC  m       %6s %6s %6s", fmt(r.sb.lfc), fmt(r.ml.lfc), fmt(r.mu.lfc)))
+	line(string.format("EL   km      %6s %6s %6s", fmt(r.sb.el and r.sb.el / 1000, "%.1f"), fmt(r.ml.el and r.ml.el / 1000, "%.1f"), fmt(r.mu.el and r.mu.el / 1000, "%.1f")))
+	line("")
+	head("WIND")
+	line(string.format("Shear 0-1/0-3/0-6  %3.0f/%3.0f/%3.0f kt", r.shear01 / KT, r.shear03 / KT, r.shear06 / KT))
+	line(string.format("SRH 0-1/0-3        %4.0f/%4.0f m²/s²", r.srh01, r.srh03))
+	line("Bunkers RM " .. windText(r.rm) .. "  LM " .. windText(r.lm))
+	line("")
+	head("COMPOSITES")
+	line(string.format("STP (fixed) %4.1f    SCP (approx.) %4.1f", r.stp, r.scp))
+	line("")
+	head("THERMO")
+	line(string.format("Lapse 0-3 km %3.1f  700-500 %3.1f K/km", r.lapse03, r.lapse75))
+	line(string.format("Precip. water %2.0f mm  Freezing %s m", r.pw, fmt(r.freezing)))
+	line("")
+	head("STORM LAB'S UPDRAFT")
+	local share = Sounding.UPDRAFT_SHARE or 0.5
+	line(string.format("Peak %2.0f m/s  Top %4.1f km  Base %4.0f m", (r.mlAscent.peak or 0) * share, (r.mlAscent.top or 0) / 1000, r.mlAscent.lcl or 0))
+	readout.Text = table.concat(s, "\n")
+end
+
+local function updateSpawnNote()
+	if not result then
+		spawnNote = ""
+	elseif efChoice == "Random" then
+		spawnNote = "Spawn will plan a random EF rating."
+	elseif efChoice ~= "Auto" then
+		spawnNote = "Spawn will plan an " .. efChoice .. "."
+	elseif result.ef then
+		spawnNote = string.format("Spawn will plan an EF%d (from STP %.1f).", result.ef, result.stp)
+	else
+		spawnNote = '<font color="#ffc857">This environment wouldn\'t usually make a tornado. The storm lab only builds tornadic supercells, so Spawn will plan a weak one (EF0).</font>'
+	end
+	showStatus()
+end
+
+local function refresh()
+	if rebuild then
+		rebuild = false
+		rows = Analysis.sanitize(Controls.rows(values))
+		source = "controls"
+	end
+	ensureDots()
+	result = Analysis.analyze(rows)
+	if not drag then
+		fitHodo()
+	end
+	drawSkew()
+	drawHodo()
+	updateReadout()
+	sourceNote = if source == "pasted"
+		then "<b>Imported sounding.</b> Moving a control goes back to the controls' profile."
+		elseif source == "edited" then "<b>Hand-edited levels.</b> Moving a control rebuilds the profile from the controls."
+		else ""
+	updateSpawnNote()
+end
+
+-- ─── the controls ────────────────────────────────────────────────────────────
+setControl = function(key: string, x: number, fromUser: boolean)
+	values[key] = Controls.clamp(key, x)
+	if key == "t0" and values.td0 > values.t0 then
+		values.td0 = values.t0
+		showControl("td0")
+	elseif key == "td0" and values.td0 > values.t0 then
+		values.td0 = values.t0
+	end
+	showControl(key)
+	if fromUser then
+		rebuild = true
+		dirty = true
+	end
+end
+
+local function showAllControls()
+	for _, c in Controls.list do
+		showControl(c.key)
+	end
+end
+
+-- ─── dragging (sliders, Skew-T dots, hodograph dots) ─────────────────────────
+local function applyDrag(pos: Vector2)
+	if sliderDrag then
+		local r, c = controlRows[sliderDrag], Controls.get(sliderDrag)
+		local ax, aw = r.track.AbsolutePosition.X, r.track.AbsoluteSize.X
+		setControl(sliderDrag, c.min + math.clamp((pos.X - ax) / aw, 0, 1) * (c.max - c.min), true)
+		return
+	end
+	local d = drag
+	if not d then
+		return
+	end
+	local scale = uiScale.Scale
+	if d.kind == "wind" then
+		-- a wind control: its direction and speed from where the dot is
+		local box = hodoBox.AbsolutePosition
+		local u, v = hodoUV((pos.X - box.X) / scale, (pos.Y - box.Y) / scale)
+		local dir, kt = Analysis.toDirSpeed(u, v)
+		local z = WIND_HEIGHTS[d.index]
+		setControl("dir" .. z, dir, true)
+		setControl("kt" .. z, kt, true)
+		return
+	end
+	local box = skewBox.AbsolutePosition
+	local x = (pos.X - box.X) / scale
+	local col = if d.kind == "T" then 2 else 3
+	local p0 = d.base[d.index][1]
+	local target = Diagram.temperature(x, p0, SKEW_W, SKEW_H)
+	if d.index == 1 and source ~= "pasted" then
+		-- the surface dots are the surface controls
+		setControl(if col == 2 then "t0" else "td0", target, true)
+		return
+	end
+	-- any other level: a hand edit, neighbours following (Shift: that level alone)
+	local single = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
+	local base = d.base
+	local new = copyRows(base)
+	local delta = target - base[d.index][col]
+	for j, r in new do
+		local wgt = if j == d.index then 1 elseif single then 0 else math.exp(-(math.log(r[1] / p0) / 0.07) ^ 2)
+		if wgt > 0.01 then
+			r[col] = base[j][col] + delta * wgt
+			r[3] = math.min(r[3], r[2])
+		end
+	end
+	rows = Analysis.sanitize(new)
+	if source ~= "pasted" then
+		source = "edited"
+	end
+	dirty = true
+end
+
+UserInputService.InputChanged:Connect(function(input: InputObject)
+	if (drag or sliderDrag) and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		applyDrag(Vector2.new(input.Position.X, input.Position.Y))
+	end
+end)
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if isPress(input) and (drag or sliderDrag) then
+		drag = nil
+		sliderDrag = nil
+		dirty = true
+	end
+end)
+
+-- redraw at most ~20 times a second
+local since = 0
+RunService.RenderStepped:Connect(function(dt: number)
+	since += dt
+	if dirty and since > 0.05 then
+		since = 0
+		dirty = false
+		local ok, err = pcall(refresh)
+		if not ok then
+			warn("[SoundingLab] " .. tostring(err))
+		end
+	end
+end)
+
+-- ─── buttons ─────────────────────────────────────────────────────────────────
+resetButton.MouseButton1Click:Connect(function()
+	values = table.clone(Controls.DEFAULT)
+	showAllControls()
+	rebuild, dirty = true, true
+	serverNote = ""
+end)
+
+efButton.MouseButton1Click:Connect(function()
+	local i = table.find(EF_CHOICES, efChoice) or 1
+	efChoice = EF_CHOICES[i % #EF_CHOICES + 1]
+	efButton.Text = "EF: " .. efChoice
+	updateSpawnNote()
+end)
+
+spawnButton.MouseButton1Click:Connect(function()
+	if not result then
+		return
+	end
+	local ef
+	if efChoice == "Random" then
+		ef = -1
+	elseif efChoice == "Auto" then
+		ef = result.ef or 0
+	else
+		ef = tonumber(efChoice:sub(3)) or 0
+	end
+	serverNote = "Sending the sounding to the storm lab..."
+	showStatus()
+	spawnRemote:FireServer(rows, ef)
+end)
+
+randomButton.MouseButton1Click:Connect(function()
+	serverNote = "Asking the storm lab to go back to its own random soundings..."
+	showStatus()
+	spawnRemote:FireServer(nil, -1)
+end)
+
+statusRemote.OnClientEvent:Connect(function(text: string)
+	serverNote = text
+	showStatus()
+end)
+
+pasteButton.MouseButton1Click:Connect(function()
+	pasteMsg.Text = ""
+	pasteDialog.Visible = true
+end)
+pasteCancel.MouseButton1Click:Connect(function()
+	pasteDialog.Visible = false
+end)
+-- Text (pasted, or a share code's file) into the lab: true when it loaded.
+local function loadText(text: string, from: string?): boolean
+	local parsed, msg = Parse.text(text)
+	if not parsed then
+		pasteMsg.Text = msg
+		return false
+	end
+	pasteDialog.Visible = false
+	rows = Analysis.sanitize(parsed)
+	source = "pasted"
+	rebuild = false
+	serverNote = if from then from .. " " .. msg else msg
+	dirty = true
+	return true
+end
+pasteLoad.MouseButton1Click:Connect(function()
+	loadText(pasteBox.Text)
+end)
+local loadingCode = false
+local function loadCode()
+	if loadingCode then
+		return
+	end
+	local code = codeBox.Text:upper():gsub("[%s%-]", "")
+	if #code ~= 6 then
+		pasteMsg.Text = "A code is 6 letters and numbers, like K7QX4M."
+		return
+	end
+	if not importRemote then
+		pasteMsg.Text = "This place can't fetch codes (no SoundingLabImport on the server)."
+		return
+	end
+	loadingCode = true
+	codeLoad.Text = "Loading..."
+	pasteMsg.TextColor3 = C.dim
+	pasteMsg.Text = "Asking the weather server for " .. code .. "..."
+	local ok, text, why = pcall(function()
+		return (importRemote :: RemoteFunction):InvokeServer(code)
+	end)
+	loadingCode = false
+	codeLoad.Text = "Load code"
+	pasteMsg.TextColor3 = C.rm
+	if not ok then
+		pasteMsg.Text = "Import failed: " .. tostring(text)
+	elseif type(text) ~= "string" then
+		pasteMsg.Text = if type(why) == "string" then why else "No sounding came back."
+	else
+		loadText(text, "Code " .. code .. ":")
+	end
+end
+codeLoad.MouseButton1Click:Connect(loadCode)
+codeBox.FocusLost:Connect(function(enter: boolean)
+	codeBox.Text = codeBox.Text:upper()
+	if enter then
+		loadCode()
+	end
+end)
+
+local function setOpen(open: boolean)
+	panel.Visible = open
+	toggle.BackgroundColor3 = if open then C.buttonOn else C.button
+	local stroke = toggle:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Color = if open then C.accent else C.line
+	end
+end
+hubButton.MouseButton1Click:Connect(function()
+	local why = Places and Places.go(Places.HUB)
+	if why then
+		serverNote = why
+		showStatus()
+	else
+		hubButton.Text = "Going..."
+	end
+end)
+toggle.MouseButton1Click:Connect(function()
+	setOpen(not panel.Visible)
+end)
+closeButton.MouseButton1Click:Connect(function()
+	setOpen(false)
+end)
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if not processed and input.KeyCode == Enum.KeyCode.K then
+		setOpen(not panel.Visible)
+	end
+end)
+
+-- start from the controls' defaults; in the Lab place the lab is the point, so it starts open
+showAllControls()
+rebuild = true
+refresh()
+if Places and Places.here() == "lab" then
+	setOpen(true)
+end

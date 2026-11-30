@@ -1,0 +1,39 @@
+{
+  "name": "SoundingLab",
+  "emitLegacyScripts": false,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "$ignoreUnknownInstances": true,
+      "Shared": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "SoundingLab": {
+          "$path": "Labs/SoundingLab/Shared"
+        },
+        "Places": {
+          "$path": "Shared/Places.luau"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "SoundingLab": {
+        "$path": "Labs/SoundingLab/Server"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "$ignoreUnknownInstances": true,
+        "SoundingLab": {
+          "$path": "Labs/SoundingLab/Client"
+        }
+      }
+    }
+  }
+}

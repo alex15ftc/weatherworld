@@ -4,30 +4,12 @@
 // points, the model pages' points), so they all look and read the same. On a screen too small for one view the
 // parts stack and scroll.
 import { drawSounding, drawHodograph } from '../sounding.js';
-import { EXPORT_FORMATS, exportSounding } from '../forecast/soundingExport.js';
+import { EXPORT_FORMATS, exportSounding, soundingFile } from '../forecast/soundingExport.js';
 import { loadCalendar, dateText } from '../pageCalendar.js';
+import { cleanSounding, finite } from '../forecast/soundingClean.js';
 
-// --- Clean data: what reaches the drawing is a tidy column.
-// Levels with no number are dropped, pressure falls strictly upward (a repeated or out-of-order level goes), the
-// dewpoint is never above the temperature, and the parcels keep only the levels they share with the column, so the
-// shading between them lines up. Nothing is changed in value; the server's numbers are drawn as they are.
-const finite = v => Number.isFinite(Number(v));
-function cleanColumn(rows, keep = row => finite(row.t)) {
-  const out = [];
-  for (const row of [...(rows ?? [])].filter(r => r && finite(r.p) && keep(r)).sort((a, b) => b.p - a.p)) {
-    if (out.length && out.at(-1).p - row.p < 0.05) continue;
-    out.push(finite(row.td) && finite(row.t) && row.td > row.t ? { ...row, td: row.t } : row);
-  }
-  return out;
-}
-export function cleanSounding(sounding) {
-  const profile = cleanColumn(sounding.profile, r => finite(r.t) && finite(r.td) && finite(r.heightM));
-  const parcel = cleanColumn(sounding.parcel), muParcel = cleanColumn(sounding.muParcel);
-  // The dewpoint is drawn up to the tropopause (the coldest level above 500 mb) and not above it: a real balloon's
-  // humidity sensor reads nothing useful in the stratosphere, and the column's humidity there is only carried up.
-  const aloft = profile.filter(r => r.p <= 500), coldest = aloft.reduce((low, r) => (!low || r.t < low.t ? r : low), null);
-  return { ...sounding, profile, parcel, muParcel, tdTopP: coldest && coldest.p > profile.at(-1).p ? coldest.p : undefined };
-}
+// --- Clean data (js/forecast/soundingClean.js: the game's soundings are cleaned the same way).
+export { cleanSounding };
 
 // --- The numbers.
 const HAZARD_COLOURS = { 'PDS TOR': '#ff4dff', TOR: '#ff4d4d', 'MRGL TOR': '#ff8a8a', SVR: '#facc15', 'MRGL SVR': '#38bdf8', NONE: '#94a3b8' };
@@ -93,6 +75,11 @@ const STYLE = `
   .snd-export > div button { text-align: left; background: transparent; border-color: transparent; font-weight: 500; }
   .snd-export > div button:hover { background: #16233a; border-color: transparent; }
   .snd-export > div small { color: var(--muted); font-size: 12.5px; padding: 4px 10px 2px; line-height: 1.4; }
+  .snd-export > div hr { border: 0; border-top: 1px solid var(--edge); margin: 2px 4px; width: auto; }
+  .snd-code { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 4px; }
+  .snd-code[hidden] { display: none; }
+  .snd-code strong { font-family: var(--mono, ui-monospace, monospace); font-size: 24px; letter-spacing: .18em; color: var(--accent, #7cc4ff); }
+  .snd-code span { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
   .snd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(360px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; }
   .snd-skew { height: 100%; min-height: 0; aspect-ratio: 640 / 660; max-width: 58vw; border-radius: 12px; overflow: hidden; border: 1px solid var(--edge); background: #05080d; }
   .snd-skew canvas, .snd-hodo canvas { display: block; width: 100%; height: 100%; }
@@ -152,17 +139,41 @@ function download({ text, type, fileName }) {
 // The Export menu: the sounding as a spreadsheet, SHARPpy text or the High Risk file (js/forecast/soundingExport.js).
 function wireExport(box, sounding, meta) {
   const holder = box.querySelector('.snd-export'), toggle = holder.querySelector('button'), menu = holder.querySelector('div');
-  menu.innerHTML = EXPORT_FORMATS.map(f => `<button type="button" role="menuitem" data-format="${f.key}">${f.label}</button>`).join('') + '<small>Simulated weather from the High Risk game, not a real observation.</small>';
+  menu.innerHTML = EXPORT_FORMATS.map(f => `<button type="button" role="menuitem" data-format="${f.key}">${f.label}</button>`).join('')
+    + '<hr><button type="button" role="menuitem" data-share="1">Send to the game</button><div class="snd-code" aria-live="polite" hidden></div>'
+    + '<small>Simulated weather from the High Risk game, not a real observation.</small>';
+  const codeBox = menu.querySelector('.snd-code');
   const show = open => { menu.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); };
   toggle.disabled = false;
   toggle.addEventListener('click', event => { event.stopPropagation(); show(menu.hidden); });
   box.addEventListener('click', event => { if (!holder.contains(event.target)) show(false); });
   menu.addEventListener('click', async event => {
-    const format = event.target.closest('button')?.dataset.format; if (!format) return;
+    const item = event.target.closest('button');
+    if (item?.dataset.share) { event.stopPropagation(); await sendToGame(sounding, meta, codeBox, item); return; }
+    const format = item?.dataset.format; if (!format) return;
     show(false);
     await loadCalendar();
     download(exportSounding(sounding, format, meta, worldDateOf));
   });
+}
+
+// "Send to the game": the server keeps the High Risk file for 30 minutes under a code (server/ShareCodes.js) that a
+// player types into the Sounding Lab's import box. The code shows in the menu.
+async function sendToGame(sounding, meta, codeBox, button) {
+  button.disabled = true;
+  codeBox.hidden = false;
+  codeBox.innerHTML = '<span>Making a code…</span>';
+  try {
+    await loadCalendar();
+    const res = await fetch('/api/sounding/share', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(soundingFile(sounding, meta, worldDateOf)) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.code) throw new Error(body.error ?? `The server said ${res.status}`);
+    const until = new Date(body.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    codeBox.innerHTML = `<strong>${body.code}</strong><span>Type this into the Sounding Lab's Import box in the game. It works until ${until} (30 minutes).</span>`;
+    navigator.clipboard?.writeText(body.code).then(() => { codeBox.querySelector('span').textContent += ' Copied.'; }, () => {});
+  } catch (error) {
+    codeBox.innerHTML = `<span>Couldn't make a code: ${String(error.message).replace(/[<>&]/g, '')}</span>`;
+  } finally { button.disabled = false; }
 }
 
 // meta: what the exported files say about where the sounding is ({ xMi, yMi, site, source }).

@@ -30,6 +30,8 @@ import { memoryReport } from './memoryStats.js';
 import { sitePage, renderPage, NOT_FOUND_PAGE, CONTENT_TYPES } from './SitePages.js';
 import { DayArchive } from './DayArchive.js';
 import { ReplayArchive } from './ReplayArchive.js';
+import { ShareCodes, senderOf } from './ShareCodes.js';
+import { GameSoundings } from './GameSoundings.js';
 import { StormWorkers, EMPTY_FRAMES } from '../js/game/StormWorkers.js';
 import { avoidBackgroundThrottling } from '../js/runtime/processPriority.node.js';
 
@@ -97,7 +99,9 @@ const longRange = process.env.WEATHER_LONG_RANGE === 'off' ? null : new LongRang
 const reports = new ReportsRuntime({ runtime });
 // The products as the Roblox place draws them (GameProducts.js).
 const gameFields = new GameFields({ surface: () => { if (surface.atmosphere !== runtime.engine) surface.attach(runtime.engine); return surface; }, shortRange, longRange, ensemble: () => outlooks });
-const gameProducts = new GameProducts({ runtime, outlooks, mesoscale, warnings, reports, fields: gameFields });
+// The soundings the game opens (GameSoundings.js): the balloons and the short range model's points, as the website's.
+const gameSoundings = new GameSoundings({ upperAir, shortRange, grid: () => { const w = gameFields.surface?.regional?.world; return w ? { cellKm: w.cellSizeKm, rows: w.height, columns: w.width } : null; }, towns: () => countiesFor(runtime.engine?.world)?.towns ?? [] });
+const gameProducts = new GameProducts({ runtime, outlooks, mesoscale, warnings, reports, fields: gameFields, soundings: gameSoundings });
 // Every watch, discussion and warning issued, for the public pages and the Discord posts (ProductArchive.js).
 const archive = new ProductArchive({ runtime, products: gameProducts, layer: () => countiesFor(runtime.engine?.world), pictures: number => mesoscale?.picture(number) ?? null, file: statePath ? path.join(path.dirname(statePath), 'products.bin') : null });
 // The chaser network (ChaserArchive.js): every server's players, live and through each world day.
@@ -108,6 +112,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => chasers.s
 // The game's real building damage (BuildingDamage.js), for the damage surveys: what broke and the
 // ground the game looked at; jobs for the ground nobody had loaded.
 const buildingDamage = new BuildingDamageArchive({ hourNow: worldHourNow, worldId: () => runtime.worldId ?? null, file: statePath ? path.join(path.dirname(statePath), 'building-damage.json') : null });
+// Sounding share codes (ShareCodes.js): the website's "Send to the game", redeemed by the Sounding Lab. Memory only, 30 minutes.
+const shareCodes = new ShareCodes();
 reports.buildingDamage = buildingDamage;
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => buildingDamage.save(true));
 const surveyMilesPerKm = () => (runtime.engine?.world ? placesFor(runtime.engine.world).milesPerKm : 0.621371);
@@ -209,9 +215,13 @@ async function serveApi(url, req, res) {
   if (url.pathname === '/api/live/metadata') return sendJson(req, res, 200, runtime.metadata(), { trace });
   if (url.pathname === '/api/live/field') return sendJson(req, res, 200, runtime.liveField(url.searchParams.get('product') ?? 'temperature'), { trace });
   if (url.pathname === '/api/live/boundaries') return sendJson(req, res, 200, runtime.boundaries(), { trace });
+  // A sounding sent to the game (ShareCodes.js): the website keeps a High Risk sounding file for 30 minutes under a code.
+  if (url.pathname === '/api/sounding/share' && req.method === 'POST') { let body; try { body = await readJsonBody(req); } catch (error) { return sendJson(req, res, 400, { error: error.message }, { cacheable: false, trace }); } const value = shareCodes.share(body, senderOf(req)); return sendJson(req, res, value.status ?? 200, value, { cacheable: false, trace }); }
   // The game's storms (GameFeed.js): ?after=<seq> gives the frames after that one. Set
   // WEATHER_GAME_KEY to require it in the x-api-key header.
   if (url.pathname.startsWith('/api/game/v1/') && process.env.WEATHER_GAME_KEY && req.headers['x-api-key'] !== process.env.WEATHER_GAME_KEY) return sendJson(req, res, 401, { error: 'Bad key' }, { cacheable: false, trace });
+  // The Sounding Lab redeems a share code: the sounding file's JSON, or 404 when unknown or expired.
+  if (url.pathname === '/api/game/v1/sounding') { const text = shareCodes.redeem(url.searchParams.get('code')); return text ? sendText(req, res, 200, text, trace) : sendJson(req, res, 404, { error: 'Unknown or expired code' }, { cacheable: false, trace }); }
   if (url.pathname === '/api/game/v1/frames') return sendText(req, res, 200, runtime.gameFeed.poll(url.searchParams.get('after')), trace);
   // The products the game draws (GameProducts.js): the manifest of versions, and each product's text.
   if (url.pathname === '/api/game/v1/lab/window') return sendJson(req, res, 200, runtime.labWindow(url.searchParams.get('x'), url.searchParams.get('y'), url.searchParams.get('half')), { cacheable: false, trace });
