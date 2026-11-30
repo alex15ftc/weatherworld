@@ -68,3 +68,57 @@ Draft chapter list (agent proposal, open):
   cap); 6 HP supercell (rain-wrapped tornado, velocity); 7 squall line (QLCS spin-ups); 8 night chase.
 - Act 3, Veteran: 9 probe mission; 10 tornado through a town (blocked roads, aftermath); 11 High Risk finale
   (outbreak, many tornadic supercells, choosing storms).
+
+## Hub, progression and co-op (2026-11-30)
+
+The owner's decisions from 2026-11-30 are marked (owner). Everything marked (open) is an agent proposal the owner has not decided.
+
+[HUB-01] The hub is UI only: menus, not a walkable world. (owner)
+Agent proposal for what it holds (open): Campaign; Sandbox (drop in); Storm Lab; Co-op lobbies; Garage; Missions; Events; Profile (level, titles, achievements). A live strip from the game product feed (today's outlook risk, active watches and warnings in the shared world) gives a reason to drop into the sandbox now.
+
+[HUB-02] [CAMP-04] When a player first joins, they are sent into the campaign. Its opening mission is the tutorial. (owner)
+
+[LAB-01] The storm lab runs on one-player servers. (owner)
+[LAB-02] The storm lab has its own tutorial on how to do a sounding. (owner)
+[LAB-03] The storm lab is open to every player, at any level. (owner)
+
+[PROG-01] Players have levels, and levels unlock titles. (owner)
+[PROG-02] Experience comes from many kinds of play: driving to new locations, achievements, missions, chasing storms, reviewing damage, disaster relief, warning on storms, and more. (owner)
+[PROG-03] Levels unlock new vehicles and vehicle configurations, which are then bought with in-game money. For example, at level 5 a player can unlock a hail cage for their pickup truck, which costs X dollars. Better vehicles take better configurations. (owner)
+
+[GAR-01] The player garage is reached from the hub. Players equip and configure their vehicles, probes and other gear there. (owner)
+[GAR-02] Players can unlock blueprints that give specific configurations. (owner)
+
+[COOP-01] Co-op teams sharing one vehicle are encouraged. (owner)
+Agent proposals (open):
+- Seat roles: driver; navigator (map and radar, sets route waypoints that show on the driver's screen); nowcaster (radar and velocity, files spotter reports and warning calls); photographer or spotter (photo and video objectives from a window); probe deployer (from the bed, at the stop).
+- The driver cannot read the radar while moving. A solo chaser has to pull over to look, which a crew does not, so crews chase better without being forced.
+- Crew XP: a bonus for a full crew, plus role XP for each seat's own work.
+- Vehicle seat count is a configuration choice: a crew cab or a van trades armour or fuel for seats.
+- Crews have a name and livery; vehicles in a convoy share a radio channel.
+[COOP-02] A party leader makes a co-op lobby, like Dungeon Quest's system. (owner)
+Agent proposal (open): the leader picks the mission, the difficulty, the player cap and public or friends-only. Others browse open lobbies in the hub or join by invite. The leader starts the run, and the party goes to one reserved server.
+
+[FUEL-01] Running out of gas must not strand a player: being stranded is boring. (owner)
+Agent proposals (open):
+- Warnings at 25% and 10% that mark the nearest open station on the map.
+- On empty the vehicle limps at reduced speed to the nearest station instead of stopping.
+- Call a tow: a short fade, then you are at the nearest station, paying money and losing some time. Never XP.
+- A crewmate or convoy partner can refuel you from a jerry can (a garage item).
+- Fuel range is a vehicle stat: armoured vehicles burn more, a trade-off in configuration.
+- After a tornado hits a town, its station may be closed, which ties fuel to damage and relief.
+
+[SMIS-01] Sandbox missions are unlocked by visiting a location and by level. (owner)
+[SMIS-02] Sandbox missions can be co-op. (owner)
+[SMIS-03] Sandbox missions can be specific to an event. (owner)
+
+[MODE-04] A player dropping into the sandbox starts at their last location. (owner)
+Agent note (open): if that spot is now inside a tornado warning or a damage path, start at the nearest safe road. A first sandbox visit needs a starting point.
+
+[MODE-05] A player selects a home town, and it is their sandbox start point. (owner, 2026-11-30)
+[PROG-04] A home town gives multipliers for its region, so chasing at home is more enticing. (owner, 2026-11-30)
+Open questions for the owner: what the multipliers apply to (XP, money, or both); how big "its region" is (the town's place, or a wider area); whether and how often a player can change their home town, and at what cost.
+
+[MODE-06] [MODE-04] If a player's last location is unsafe when they drop in (inside a tornado warning or a damage path), they start at the nearest safe road instead. (owner, 2026-11-30: adopted the agent proposal)
+
+[PROG-04] [MODE-05] (owner, 2026-11-30) The home-town multipliers apply to both XP and money. How big the home region is will be decided later. Changing your home town costs Robux.

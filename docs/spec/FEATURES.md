@@ -65,6 +65,10 @@ How players choose what kind of game they play: the shared sandbox and the modes
 | MODE-01 | The current shared world is the sandbox mode | capability | | | | |
 | MODE-02 | Other modes parked for later (challenges, weekly High Risk Day, historic days, forecast desk, damage survey, sandbox roles and calendar) | capability | | | | |
 | MODE-03 | Modes other than the sandbox play busy days that are real engine runs, never painted storms | guarantee | | | | |
+| MODE-04 | Sandbox drop-in starts at your last location | capability | | | | |
+| MODE-05 | A selectable home town is the sandbox start point | capability | | | | |
+| MODE-06 | A drop-in spot that is now unsafe moves to the nearest safe road | guarantee | | | | |
+| MODE-07 | Changing your home town costs Robux | capability | | | | |
 
 ## CAMP - Campaign
 
@@ -78,6 +82,72 @@ A chaser's campaign, chapter by chapter, with the tutorial inside it.
 | CAMP-04 | The first act is the tutorial; experienced players can skip it | experience bar | | | | |
 | CAMP-05 | Difficulty sets the products shown and how forgiving the game is | capability | | | | |
 | CAMP-06 | Medals and career rewards unlock vehicles and instruments | capability | | | | |
+
+## HUB - Hub
+
+The menus a player uses between sessions.
+
+| ID | Item | Kind | Scope | MVP form | Spec | State |
+|----|------|------|-------|----------|------|-------|
+| HUB-01 | The hub is UI only | capability | | | | |
+| HUB-02 | A first-time player is sent into the campaign; its opening mission is the tutorial | experience bar | | | | |
+
+## LAB - Storm lab
+
+A one-player lab for building soundings and the storms they make.
+
+| ID | Item | Kind | Scope | MVP form | Spec | State |
+|----|------|------|-------|----------|------|-------|
+| LAB-01 | The storm lab runs on one-player servers | capability | | | | |
+| LAB-02 | The storm lab teaches how to do a sounding | capability | | | | |
+| LAB-03 | The storm lab is open to every player | guarantee | | | | |
+
+## PROG - Progression
+
+Levels, experience, titles and what they unlock.
+
+| ID | Item | Kind | Scope | MVP form | Spec | State |
+|----|------|------|-------|----------|------|-------|
+| PROG-01 | Levels with title unlocks | capability | | | | |
+| PROG-02 | Experience from exploring, achievements, missions, chasing, damage review, disaster relief, warning on storms and more | capability | | | | |
+| PROG-03 | Levels unlock vehicles and configurations, bought with in-game money; better vehicles take better configurations | capability | | | | |
+| PROG-04 | A home town gives multipliers in its region, making home chases more enticing | capability | | | | |
+
+## GAR - Garage
+
+Where players equip and configure their gear.
+
+| ID | Item | Kind | Scope | MVP form | Spec | State |
+|----|------|------|-------|----------|------|-------|
+| GAR-01 | A garage from the hub to equip and configure vehicles, probes and gear | capability | | | | |
+| GAR-02 | Blueprints that unlock specific configurations | capability | | | | |
+
+## COOP - Co-op
+
+Playing together, in one vehicle or one party.
+
+| ID | Item | Kind | Scope | MVP form | Spec | State |
+|----|------|------|-------|----------|------|-------|
+| COOP-01 | Co-op crews in the same vehicle are encouraged | experience bar | | | | |
+| COOP-02 | A party leader makes a co-op lobby (like Dungeon Quest) | capability | | | | |
+
+## FUEL - Fuel
+
+Fuel without being stranded.
+
+| ID | Item | Kind | Scope | MVP form | Spec | State |
+|----|------|------|-------|----------|------|-------|
+| FUEL-01 | Running out of gas never strands a player | experience bar | | | | |
+
+## SMIS - Sandbox missions
+
+Missions inside the shared world.
+
+| ID | Item | Kind | Scope | MVP form | Spec | State |
+|----|------|------|-------|----------|------|-------|
+| SMIS-01 | Sandbox missions unlock by visiting a location and by level | capability | | | | |
+| SMIS-02 | Sandbox missions can be co-op | capability | | | | |
+| SMIS-03 | Sandbox missions can be event-specific | capability | | | | |
 
 ## Scoping Notes
 
