@@ -34,7 +34,10 @@ for (let step = 0; step < 3 * 48; step++) {
     if (seen.has(storm.id)) continue;
     seen.add(storm.id);
     if (storm.parentId) continue;   // the left-moving member of a split: it came from its parent, not from the air
-    const cell = world.cells[storm.sourceCell.y][storm.sourceCell.x];
+    // (INFLOW, 2026-11-22: a storm that came in from the margin round the map was born up to 11 cells off the grid, in
+    // the air of the nearest cell inside it - InitiationEngine - so its air is read there too)
+    const clamp = (v, n) => Math.min(n - 1, Math.max(0, v));
+    const cell = world.cells[clamp(storm.sourceCell.y, world.height)][clamp(storm.sourceCell.x, world.width)];
     born.push({ utc: ((storm.createdHourUtc % 24) + 24) % 24, cape: storm.sourceCell.cape, x: storm.positionKm.x, y: storm.positionKm.y, dewpoint: cell.surface.dewpoint });
   }
   for (const value of atmosphere.regional.coldPool) coolest = Math.max(coolest, value);

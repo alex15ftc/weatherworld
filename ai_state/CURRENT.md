@@ -648,8 +648,8 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
    uptime read it, then set Railway `MALLOC_ARENA_MAX=2`, restart, compare a day. No database: none of it is stored data.
 000. The divide: done. The place has the ridge (owner, 2026-11-23) and the engine runs on it (deployed from
    `c144463`, 2026-11-22). Left open, owner's call: a taller ridge (the Palmer Divide stands up to 600 m). The west's
-   lower tornado share is kept as realistic (TECH_DECISIONS 2026-11-23); the `atmosphere-world` test fails on main
-   since before c144463 ("reading '29'"), to be fixed. (`radar-simulator` fixed 2026-11-25 on branch
+   lower tornado share is kept as realistic (TECH_DECISIONS 2026-11-23); the `atmosphere-world` test (it read a margin-born storm's
+   cell off the grid, "reading '29'") is fixed 2026-11-30: it reads that storm's air at the nearest cell inside, as the engine does. (`radar-simulator` fixed 2026-11-25 on branch
    `fix/radar-test-and-dbz`: it takes the radar with the most inflow air, and finds the hail core and forward flank
    in the scan; its signature checks had been skipped, and its old axis points lay outside the echo.)
    Same branch: the game feed's rain grid reads the radar's full field for storms players are near (coarse field
