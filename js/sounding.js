@@ -205,6 +205,7 @@ export function diagnoseViolentTornadoParameter({stp=0,cape03=0,lapseRate03km=0}
 }
 
 const SKEW_C=60;
+const BARB_GAP=24; // px between wind barbs down the Skew-T (a barb is 22 long)
 // Skew-T log-p in the layout forecasters know from SHARPpy-style soundings: temperature red,
 // dewpoint green, wet-bulb thin cyan, parcels dashed, the 0 and -20 C isotherms picked out,
 // heights above ground down the left, parcel levels on the right, wind barbs outside.
@@ -238,8 +239,11 @@ export function drawSounding(canvas, sounding) {
   ctx.setLineDash([]);
   ctx.restore();
   ctx.strokeStyle='#334155';ctx.lineWidth=1;ctx.strokeRect(left,top,right-left,bottom-top);
-  // Wind at the ground and every 50 hPa, as barbs down the right-hand side.
-  profile.forEach((row,i)=>{if(i===0||(row.p%50===0&&row.p>=150&&profile[0].p-row.p>=20))drawBarb(ctx,right+34,y(row.p),row.dir,row.spd);});
+  // Wind at the ground and every 50 hPa, as barbs down the right-hand side, but never closer than a barb's length
+  // (2026-11-30: near the ground 50 hPa is only about a barb's length, so southerly barbs, pointing down, overlapped
+  // the next one).
+  let lastBarbY=Infinity;
+  profile.forEach((row,i)=>{if(i!==0&&!(row.p%50===0&&row.p>=150&&profile[0].p-row.p>=20))return;const by=y(row.p);if(lastBarbY-by<BARB_GAP)return;drawBarb(ctx,right+34,by,row.dir,row.spd);lastBarbY=by;});
 
   ctx.font='11px system-ui';ctx.textAlign='right';ctx.fillStyle='#9eacbb';
   for(const pr of [1000,850,700,500,400,300,250,200,150,100]) ctx.fillText(pr,left-6,y(pr)+4);

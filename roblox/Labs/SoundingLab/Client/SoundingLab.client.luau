@@ -593,37 +593,40 @@ local function fillQuad(pts: { { number } }, colour: Color3, transparency: numbe
 		y += 2
 	end
 end
--- A wind barb (from dir, kt) at (x, y), pooled: a pennant 50 kt, a barb 10, a half barb 5.
+-- A wind barb (from dir, kt) at (x, y), pooled, as the website draws one (js/sounding.js drawBarb): the staff points
+-- the way the wind comes from, the feathers on its clockwise side; a pennant 50 kt, a barb 10, a half barb 5.
 local function barbAt(x: number, y: number, dir: number, kt: number)
 	local W, H = SKEW_W, SKEW_H
-	if kt < 2.5 then
+	local left = math.floor(kt / 5 + 0.5) * 5
+	if left < 5 then
 		poolSeg(barbPool, x - 3, y, x + 3, y, W, H)
 		return
 	end
-	local a = math.rad(dir)
-	local ux, uy = math.sin(a), -math.cos(a)
-	local tx, ty = x + ux * 24, y + uy * 24
-	poolSeg(barbPool, x, y, tx, ty, W, H)
-	local fx, fy = uy, -ux
-	local left = math.floor(kt / 5 + 0.5) * 5
-	local at = 0
+	local d = math.rad(dir)
+	local sx, sy, px, py = math.sin(d), -math.cos(d), math.cos(d), math.sin(d)
+	local length = 22
+	poolSeg(barbPool, x, y, x + sx * length, y + sy * length, W, H)
+	local at = length
 	while left >= 50 do
-		local bx, by = tx - ux * at, ty - uy * at
-		poolSeg(barbPool, bx, by, bx + fx * 10, by + fy * 10, W, H)
-		poolSeg(barbPool, bx + fx * 10, by + fy * 10, tx - ux * (at + 6), ty - uy * (at + 6), W, H)
-		at += 8
+		local ax, ay = x + sx * at, y + sy * at
+		local bx, by = x + sx * (at - 2.5) + px * 8, y + sy * (at - 2.5) + py * 8
+		local cx, cy = x + sx * (at - 5), y + sy * (at - 5)
+		poolSeg(barbPool, ax, ay, bx, by, W, H)
+		poolSeg(barbPool, bx, by, cx, cy, W, H)
+		poolSeg(barbPool, (ax + bx) / 2, (ay + by) / 2, cx, cy, W, H)
 		left -= 50
+		at -= 6
 	end
 	while left >= 10 do
-		local bx, by = tx - ux * at, ty - uy * at
-		poolSeg(barbPool, bx, by, bx + fx * 10 + ux * 3, by + fy * 10 + uy * 3, W, H)
-		at += 4
+		poolSeg(barbPool, x + sx * at, y + sy * at, x + sx * (at + 2) + px * 8, y + sy * (at + 2) + py * 8, W, H)
 		left -= 10
+		at -= 3.5
 	end
 	if left >= 5 then
-		at = math.max(at, 4)
-		local bx, by = tx - ux * at, ty - uy * at
-		poolSeg(barbPool, bx, by, bx + fx * 5 + ux * 1.5, by + fy * 5 + uy * 1.5, W, H)
+		if at == length then
+			at -= 3.5
+		end
+		poolSeg(barbPool, x + sx * at, y + sy * at, x + sx * (at + 1) + px * 4, y + sy * (at + 1) + py * 4, W, H)
 	end
 end
 -- The website's wet-bulb estimate (js/sounding.js wetBulbApprox) from T and Td (C).
@@ -975,12 +978,16 @@ local function drawSkew()
 	end
 	poolEnd(kmPool)
 	poolBegin(barbPool)
+	-- (never closer than a barb's length, as the website's)
+	local lastY = math.huge
 	for i, r in rows do
 		local p = r[1]
 		local every = math.abs(p / 50 - math.round(p / 50)) < 1e-3 and p >= 150 and rows[1][1] - p >= 20
-		if i == 1 or every then
+		local by = H - Diagram.up(p, H)
+		if (i == 1 or every) and lastY - by >= 24 then
 			local dir, kt = Analysis.toDirSpeed(r[4], r[5])
-			barbAt(W - 18, H - Diagram.up(p, H), dir, kt)
+			barbAt(W - 18, by, dir, kt)
+			lastY = by
 		end
 	end
 	poolEnd(barbPool)
@@ -1030,6 +1037,11 @@ local function drawHodo()
 	place(meanDot, nil, result.mean)
 end
 
+-- A table cell padded to 6 characters (string.format's %6s counts bytes, and "—" is 3).
+local function cell(text: string): string
+	return string.rep(" ", math.max(0, 6 - (utf8.len(text) or #text))) .. text
+end
+
 local function windText(uv: { number }): string
 	local d, kt = Analysis.toDirSpeed(uv[1], uv[2])
 	return string.format("%03.0f°/%.0f kt", d, kt)
@@ -1048,11 +1060,11 @@ local function updateReadout()
 	line(r.efNote)
 	line("")
 	head("PARCELS          SB     ML     MU")
-	line(string.format("CAPE J/kg    %6s %6s %6s", fmt(r.sb.cape), fmt(r.ml.cape), fmt(r.mu.cape)))
-	line(string.format("CIN  J/kg    %6s %6s %6s", fmt(r.sb.cin), fmt(r.ml.cin), fmt(r.mu.cin)))
-	line(string.format("LCL  m       %6s %6s %6s", fmt(r.sb.lcl), fmt(r.ml.lcl), fmt(r.mu.lcl)))
-	line(string.format("LFC  m       %6s %6s %6s", fmt(r.sb.lfc), fmt(r.ml.lfc), fmt(r.mu.lfc)))
-	line(string.format("EL   km      %6s %6s %6s", fmt(r.sb.el and r.sb.el / 1000, "%.1f"), fmt(r.ml.el and r.ml.el / 1000, "%.1f"), fmt(r.mu.el and r.mu.el / 1000, "%.1f")))
+	line(string.format("CAPE J/kg    %s %s %s", cell(fmt(r.sb.cape)), cell(fmt(r.ml.cape)), cell(fmt(r.mu.cape))))
+	line(string.format("CIN  J/kg    %s %s %s", cell(fmt(r.sb.cin)), cell(fmt(r.ml.cin)), cell(fmt(r.mu.cin))))
+	line(string.format("LCL  m       %s %s %s", cell(fmt(r.sb.lcl)), cell(fmt(r.ml.lcl)), cell(fmt(r.mu.lcl))))
+	line(string.format("LFC  m       %s %s %s", cell(fmt(r.sb.lfc)), cell(fmt(r.ml.lfc)), cell(fmt(r.mu.lfc))))
+	line(string.format("EL   km      %s %s %s", cell(fmt(r.sb.el and r.sb.el / 1000, "%.1f")), cell(fmt(r.ml.el and r.ml.el / 1000, "%.1f")), cell(fmt(r.mu.el and r.mu.el / 1000, "%.1f"))))
 	line("")
 	head("WIND")
 	line(string.format("Shear 0-1/0-3/0-6  %3.0f/%3.0f/%3.0f kt", r.shear01 / KT, r.shear03 / KT, r.shear06 / KT))

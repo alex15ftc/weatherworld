@@ -37,7 +37,13 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   parcel and LCL/LFC/EL, hodograph with RM/LM, the website's key tiles and table; `Shared/SkewT.luau`), opened by a
   radar's "Sounding" button (the nearest balloon's newest release) and by a click on the short range Models map.
   ProductFeedService fetches soundings on demand and keeps them (they never change). Checked: `tests/game-soundings.mjs`,
-  a real model column through `gameSounding`, Luau compiled. Not yet seen in Studio.
+  a real model column through `gameSounding`, Luau compiled. 2026-11-30 later: the game's and the lab's Skew-T on the
+  website's axes (`Shared/SkewT.luau`, the lab's Diagram.luau), with CAPE/CIN shading, wet bulb, heights, wind barbs
+  (never closer than a barb's length, the website's too) and legend; the website's hodograph and tables in the game
+  (the product carries `hodo`, `wetBulb`, `lfcP`/`elP`, `parcels`, `more`; the game works the first four out from the
+  levels when an engine leaves them out); table columns padded by characters, not bytes. The lab keeps levels with no
+  dew point (the website's export). `Ui.bulletin` no longer hides every details box's text. Seen in a Studio
+  playtest (Sandbox) on the old engine.
 - Storm Glass UI (2026-11-29, owner's request; merged to main 2026-11-30): the
   website and the game's weather screen share one dark look (TECH_DECISIONS 2026-11-29). Site: six-item menu, new
   home (outlook hero with hazard bars, in-effect cards), the ingredients map asks questions (`js/forecast/

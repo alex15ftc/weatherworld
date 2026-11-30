@@ -197,40 +197,41 @@ local function plotBox(parent: Instance, size: number, order: number): Frame
 	return box
 end
 
--- A wind barb at (x, y): the staff points the way the wind comes from; a pennant 50 kt, a barb 10, a half barb 5.
+-- A wind barb at (x, y), as the website draws one (js/sounding.js drawBarb): the staff points the way the wind comes
+-- from, the feathers on its clockwise side; a pennant 50 kt, a barb 10, a half barb 5.
 local function barb(parent: Instance, x: number, y: number, dir: number, kt: number, w: number, h: number)
-	local colour = Ui.TEXT2
-	if kt < 2.5 then
-		segment(parent, x - 3, y, x + 3, y, w, h, colour, 2, 0, 3)
+	local colour = Color3.fromRGB(203, 213, 225)
+	local left = math.floor(kt / 5 + 0.5) * 5
+	if left < 5 then
+		local circle = {}
+		for a = 0, 360, 45 do
+			table.insert(circle, { x + 3 * math.cos(math.rad(a)), y + 3 * math.sin(math.rad(a)) })
+		end
+		polyline(parent, circle, w, h, colour, 1.3, 0, 3)
 		return
 	end
-	local a = math.rad(dir)
-	local ux, uy = math.sin(a), -math.cos(a) -- toward where it comes from (screen y down)
-	local len = 26
-	local tx, ty = x + ux * len, y + uy * len
-	segment(parent, x, y, tx, ty, w, h, colour, 1.5, 0, 3)
-	-- feathers on the staff's clockwise side, from the tip in
-	local fx, fy = uy, -ux
-	local left = math.floor(kt / 5 + 0.5) * 5
-	local at = 0
+	local d = math.rad(dir)
+	local sx, sy, px, py = math.sin(d), -math.cos(d), math.cos(d), math.sin(d)
+	local length = 22
+	segment(parent, x, y, x + sx * length, y + sy * length, w, h, colour, 1.5, 0, 3)
+	local at = length
 	while left >= 50 do
-		local bx, by = tx - ux * at, ty - uy * at
-		local cx, cy = tx - ux * (at + 6), ty - uy * (at + 6)
-		segment(parent, bx, by, bx + fx * 11, by + fy * 11, w, h, colour, 1.5, 0, 3)
-		segment(parent, bx + fx * 11, by + fy * 11, cx, cy, w, h, colour, 1.5, 0, 3)
-		at += 8
+		local tri = { { x + sx * at, y + sy * at }, { x + sx * (at - 2.5) + px * 8, y + sy * (at - 2.5) + py * 8 }, { x + sx * (at - 5), y + sy * (at - 5) } }
+		fillPolygon(parent, tri, w, h, colour, 0, 1)
+		polyline(parent, { tri[1], tri[2], tri[3] }, w, h, colour, 1.2, 0, 3)
 		left -= 50
+		at -= 6
 	end
 	while left >= 10 do
-		local bx, by = tx - ux * at, ty - uy * at
-		segment(parent, bx, by, bx + fx * 11 + ux * 3, by + fy * 11 + uy * 3, w, h, colour, 1.5, 0, 3)
-		at += 4
+		segment(parent, x + sx * at, y + sy * at, x + sx * (at + 2) + px * 8, y + sy * (at + 2) + py * 8, w, h, colour, 1.4, 0, 3)
 		left -= 10
+		at -= 3.5
 	end
 	if left >= 5 then
-		at = math.max(at, 4)
-		local bx, by = tx - ux * at, ty - uy * at
-		segment(parent, bx, by, bx + fx * 6 + ux * 1.5, by + fy * 6 + uy * 1.5, w, h, colour, 1.5, 0, 3)
+		if at == length then
+			at -= 3.5
+		end
+		segment(parent, x + sx * at, y + sy * at, x + sx * (at + 1) + px * 4, y + sy * (at + 1) + py * 4, w, h, colour, 1.4, 0, 3)
 	end
 end
 
@@ -401,11 +402,15 @@ local function drawSkewT(holder: Frame, s: any, size: number)
 	-- wind barbs at the ground and every 50 hPa, beside the plot
 	local bx = 34 + W + BARB_COLUMN / 2 + 4
 	local holderW, holderH = 34 + W + BARB_COLUMN + 8, H + 22
+	-- (never closer than a barb's length, as the website's: near the ground 50 hPa is about that)
+	local lastY = math.huge
 	for i, l in s.levels or {} do
 		local p = l[1]
 		local every = math.abs(p / 50 - math.round(p / 50)) < 1e-3 and p >= 150 and (s.levels[1][1] - p) >= 20
-		if (i == 1 or every) and type(l[5]) == "number" and type(l[6]) == "number" then
-			barb(holder, bx, H - SkewT.up(p, H), l[5], l[6], holderW, holderH)
+		local by = H - SkewT.up(p, H)
+		if (i == 1 or every) and type(l[5]) == "number" and type(l[6]) == "number" and lastY - by >= 24 then
+			barb(holder, bx, by, l[5], l[6], holderW, holderH)
+			lastY = by
 		end
 	end
 end
@@ -575,7 +580,7 @@ local function keyTiles(parent: Instance, s: any)
 	row.Size = UDim2.new(1, 0, 0, 0)
 	row.AutomaticSize = Enum.AutomaticSize.Y
 	local grid = Instance.new("UIGridLayout")
-	grid.CellSize = UDim2.new(0.2, -6, 0, 66)
+	grid.CellSize = UDim2.new(0.2, -6, 0, 80)
 	grid.CellPadding = UDim2.fromOffset(6, 6)
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = row
@@ -614,9 +619,11 @@ local function keyTiles(parent: Instance, s: any)
 			l.Text = text
 			l.Parent = t
 		end
-		line(if note ~= "" then `{name} · {note}` else name, 5, 12, Ui.MUTED)
-		line(value, 21, 22, Ui.TEXT, true)
-		line(unit, 47, 11, Ui.MUTED)
+		-- (the word for how much on a line of its own, so a narrow tile never cuts it off)
+		line(name, 5, 12, Ui.MUTED)
+		line(value, 20, 22, Ui.TEXT, true)
+		line(unit, 45, 11, Ui.MUTED)
+		line(note, 60, 11, if hot then Ui.ACCENT else Ui.TEXT2)
 		t.Parent = row
 	end
 	local cape, cin = key.mlcape, key.mlcin
@@ -631,15 +638,34 @@ local function keyTiles(parent: Instance, s: any)
 	tile(5, "Tornado", num(key.stp, 1), "STP", words[math.max(1, torAt)], torAt >= 3)
 end
 
+-- Text padded to a width in characters (string.format's %6s counts bytes: "—", "−" and "≤" are 3 bytes each, which
+-- pulled every column after them out of line).
+local function padLeft(text: string, width: number): string
+	local n = utf8.len(text) or #text
+	return string.rep(" ", math.max(0, width - n)) .. text
+end
+local function padRight(text: string, width: number): string
+	local n = utf8.len(text) or #text
+	return text .. string.rep(" ", math.max(0, width - n))
+end
+local function columns(cells: { string }, widths: { number }): string
+	local out = {}
+	for i, cell in cells do
+		table.insert(out, if i == 1 then padRight(cell, widths[1]) else padLeft(cell, widths[i]))
+	end
+	return table.concat(out, " ")
+end
+
 -- The website's tables (soundingPanel soundingTables): the parcels, the wind, the thermodynamics, the composites.
 local function table_(parent: Instance, s: any)
 	local key, m, more, parcels = s.key or {}, s.motion or {}, s.more or {}, s.parcels or {}
 	local function height(v: any, cape: any): string
 		return if not (type(cape) == "number" and cape > 0) then "none" else num(v)
 	end
+	local PARCEL = { 13, 6, 7, 6, 5, 6, 6 }
 	local function parcelRow(name: string, q: any): string
 		q = q or {}
-		return string.format("%-14s %6s %7s %6s %5s %6s %6s", name, num(q[1]), cinText(q[2]), num(q[3]), num(q[4], 1), height(q[5], q[1]), height(q[6], q[1]))
+		return columns({ name, num(q[1]), cinText(q[2]), num(q[3]), num(q[4], 1), height(q[5], q[1]), height(q[6], q[1]) }, PARCEL)
 	end
 	local function vtpTerms(): string
 		local cape, lapse = key.cape03 or more.cape03, key.lapse03
@@ -648,42 +674,46 @@ local function table_(parent: Instance, s: any)
 		end
 		return string.format("%.2f × %.2f", math.min(2, math.max(0, cape) / 50), math.max(0, lapse) / 6.5)
 	end
+	local LAYER = { 13, 6, 9 }
+	local function pair(name: string, value: string): string
+		return padRight(name, 18) .. value
+	end
 	local blocks = {
 		{
-			string.format("%-14s %6s %7s %6s %5s %6s %6s", "Parcel", "CAPE", "CIN", "LCL m", "LI", "LFC m", "EL m"),
+			columns({ "Parcel", "CAPE", "CIN", "LCL m", "LI", "LFC m", "EL m" }, PARCEL),
 			parcelRow("Surface", parcels.sb),
 			parcelRow("Mixed layer", parcels.ml),
 			parcelRow("Most unstable", parcels.mu),
 		},
 		{
-			string.format("%-14s %6s %9s", "Layer", "SRH", "Shear kt"),
-			string.format("%-14s %6s %9s", "0-1 km", num(key.srh01), num(key.shear01)),
-			string.format("%-14s %6s %9s", "0-3 km", num(key.srh03), num(key.shear03)),
-			string.format("%-14s %6s %9s", "0-6 km", "", num(key.shear06)),
-			string.format("%-14s %6s %9s", "0-8 km", "", num(more.shear08)),
-			`Right mover       {windFrom(m.right)}`,
-			`Left mover        {windFrom(m.left)}`,
-			`Mean wind         {windFrom(m.mean)}`,
-			`Storm-rel. 4-6 km {num(more.srw46)} kt`,
-			`Critical angle    {num(more.criticalAngle)}°`,
+			columns({ "Layer", "SRH", "Shear kt" }, LAYER),
+			columns({ "0-1 km", num(key.srh01), num(key.shear01) }, LAYER),
+			columns({ "0-3 km", num(key.srh03), num(key.shear03) }, LAYER),
+			columns({ "0-6 km", "", num(key.shear06) }, LAYER),
+			columns({ "0-8 km", "", num(more.shear08) }, LAYER),
+			pair("Right mover", windFrom(m.right)),
+			pair("Left mover", windFrom(m.left)),
+			pair("Mean wind", windFrom(m.mean)),
+			pair("Storm-rel. 4-6 km", `{num(more.srw46)} kt`),
+			pair("Critical angle", `{num(more.criticalAngle)}°`),
 		},
 		{
-			`Precip. water     {num(key.pwIn, 2)} in`,
-			`3CAPE             {num(more.cape03)} J/kg`,
-			`DCAPE             {num(more.dcape)} J/kg`,
-			`Lapse 0-3 km      {num(key.lapse03, 1)} °C/km`,
-			`Lapse 3-6 km      {num(more.lapse36, 1)} °C/km`,
-			`Lapse 700-500     {num(key.lapse75, 1)} °C/km`,
-			`Freezing level    {num(key.freezingM)} m`,
-			`Wet-bulb zero     {num(more.wetBulbZeroM)} m`,
+			pair("Precip. water", `{num(key.pwIn, 2)} in`),
+			pair("3CAPE", `{num(more.cape03)} J/kg`),
+			pair("DCAPE", `{num(more.dcape)} J/kg`),
+			pair("Lapse 0-3 km", `{num(key.lapse03, 1)} °C/km`),
+			pair("Lapse 3-6 km", `{num(more.lapse36, 1)} °C/km`),
+			pair("Lapse 700-500", `{num(key.lapse75, 1)} °C/km`),
+			pair("Freezing level", `{num(key.freezingM)} m`),
+			pair("Wet-bulb zero", `{num(more.wetBulbZeroM)} m`),
 		},
 		{
-			`Supercell (SCP)   {num(key.scp, 1)}`,
-			`Tornado (STP)     {num(key.stp, 1)}`,
-			`Violent (VTP)     {num(key.vtp, 1)}`,
-			`VTP = STP ×       {vtpTerms()}`,
-			`Hail (SHIP)       {num(more.ship, 1)}`,
-			`Wind damage       {num(more.windDamage, 1)}`,
+			pair("Supercell (SCP)", num(key.scp, 1)),
+			pair("Tornado (STP)", num(key.stp, 1)),
+			pair("Violent (VTP)", num(key.vtp, 1)),
+			pair("VTP = STP ×", vtpTerms()),
+			pair("Hail (SHIP)", num(more.ship, 1)),
+			pair("Wind damage", num(more.windDamage, 1)),
 		},
 	}
 	for _, lines in blocks do
@@ -794,6 +824,86 @@ local function clockText(hour: any): string
 	return if type(hour) == "number" then Ui.clock(hour) else "—"
 end
 
+-- What an older engine's sounding leaves out, worked out from its levels the way the engine does
+-- (server/GameSoundings.js): the wind every 250 m to 12 km, the wet-bulb trace, the parcel's LFC and EL pressures
+-- and the parcel table from the key numbers.
+local function complete(s: any): any
+	local ls = s.levels or {}
+	local function pressureAt(z: number?): number?
+		if type(z) ~= "number" then
+			return nil
+		end
+		for i = 2, #ls do
+			if ls[i][2] >= z then
+				local a, b = ls[i - 1], ls[i]
+				local k = (z - a[2]) / math.max(1, b[2] - a[2])
+				return a[1] * (b[1] / a[1]) ^ k
+			end
+		end
+		return nil
+	end
+	if type(s.hodo) ~= "table" or #s.hodo == 0 then
+		local winds = {}
+		for _, l in ls do
+			if type(l[5]) == "number" and type(l[6]) == "number" then
+				local r = math.rad(l[5])
+				table.insert(winds, { l[2], -l[6] * math.sin(r), -l[6] * math.cos(r) })
+			end
+		end
+		local hodo = {}
+		if #winds > 1 then
+			local top = math.min(12000, winds[#winds][1])
+			local z = 0
+			while z <= top + 1 do
+				local u, v = winds[#winds][2], winds[#winds][3]
+				for i = 2, #winds do
+					local a, b = winds[i - 1], winds[i]
+					if z <= b[1] then
+						local k = math.clamp((z - a[1]) / math.max(1, b[1] - a[1]), 0, 1)
+						u, v = a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k
+						break
+					end
+				end
+				table.insert(hodo, { z, u, v })
+				z += 250
+			end
+		end
+		s.hodo = hodo
+	end
+	if type(s.wetBulb) ~= "table" then
+		local out = {}
+		for _, l in ls do
+			local t, td = l[3], l[4]
+			if type(t) == "number" and type(td) == "number" then
+				local function es(x: number): number
+					return 6.112 * math.exp(17.67 * x / (x + 243.5))
+				end
+				local rh = math.clamp(100 * es(td) / es(t), 0, 100)
+				local tw = t * math.atan(0.151977 * math.sqrt(rh + 8.313659)) + math.atan(t + rh) - math.atan(rh - 1.676331) + 0.00391838 * rh ^ 1.5 * math.atan(0.023101 * rh) - 4.686035
+				table.insert(out, { l[1], math.min(t, math.max(td, tw)) })
+			end
+		end
+		s.wetBulb = out
+	end
+	local key = s.key or {}
+	s.key = key
+	if s.lfcP == nil then
+		s.lfcP = pressureAt(key.lfcM)
+	end
+	if s.elP == nil then
+		s.elP = pressureAt(key.elM)
+	end
+	if type(s.parcels) ~= "table" then
+		s.parcels = {
+			sb = { key.sbcape },
+			ml = { key.mlcape, key.mlcin, key.lclM, nil, key.lfcM, key.elM },
+			mu = { key.mucape },
+		}
+	end
+	s.more = s.more or {}
+	return s
+end
+
 local function render(s: any)
 	local scroll = body :: ScrollingFrame
 	Ui.clear(scroll)
@@ -876,7 +986,7 @@ function SoundingView.open(id: string, title: string?)
 	end
 	table.insert(parts, `valid {clockText(product.validHourUtc)}`);
 	(subtitleLabel :: TextLabel).Text = table.concat(parts, " · ")
-	local ok, err = pcall(render, product)
+	local ok, err = pcall(render, complete(product))
 	if not ok then
 		warn("[SoundingView] " .. tostring(err))
 	end
