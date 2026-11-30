@@ -18,6 +18,7 @@ local ProductClient = require(Products.ProductClient)
 local Ui = require(Products.Ui)
 local Geo = require(Products.Geo)
 local Layer = require(Products.Layer)
+local SoundingView = require(Products.SoundingView)
 local FieldGrid = require(Products.FieldGrid)
 
 local Models = {}
@@ -501,7 +502,14 @@ function Models.labels(self: any, labels: MapCanvas.Labels)
 	end
 end
 
-function Models.hit(_self: any, _mx: number, _my: number, _milesPerPixel: number): Layer.Detail?
+-- A click on the short range model's map: its sounding there at the hour on show (as the website's model page).
+function Models.hit(self: any, mx: number, my: number, _milesPerPixel: number): Layer.Detail?
+	local run = self:current()
+	if self.kind ~= "short" or not run or type(run.initHourUtc) ~= "number" then
+		return nil
+	end
+	local init, hour = run.initHourUtc, self.hour.short
+	task.spawn(SoundingView.openModelPoint, init, hour, mx, my)
 	return nil
 end
 

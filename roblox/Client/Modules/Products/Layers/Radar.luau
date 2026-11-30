@@ -22,6 +22,7 @@ local ProductClient = require(Products.ProductClient)
 local Ui = require(Products.Ui)
 local Geo = require(Products.Geo)
 local Layer = require(Products.Layer)
+local SoundingView = require(Products.SoundingView)
 
 local Radar = {}
 Radar.__index = Radar
@@ -832,7 +833,23 @@ function Radar.hit(self: any, mx: number, my: number, milesPerPixel: number): La
 				local u, v = shown.stormMotion.u, shown.stormMotion.v
 				table.insert(lines, string.format("Storm motion (taken out of SRV): from %03d° at %d kt.", math.round((math.deg(math.atan2(-u, -v)) + 360) % 360), math.round(math.sqrt(u * u + v * v) * KT_PER_MS)))
 			end
-			return { title = `{site.id} {site.name} radar`, subtitle = "Doppler radar", body = table.concat(lines, "\n"), colour = SITE_CHOSEN, layer = self.key, item = site.id }
+			-- its sounding: the newest from the weather balloon nearest it (GameSoundings: 00/06/12/18Z)
+			local balloon, miles, release = SoundingView.nearestBalloon(site.xMiles, site.yMiles)
+			if balloon then
+				table.insert(lines, `Nearest weather balloon: {balloon.name}, {math.round(miles :: number)} mi away; last up at {Geo.clock(release :: number)}.`)
+			end
+			local sx, sy = site.xMiles, site.yMiles
+			return {
+				title = `{site.id} {site.name} radar`,
+				subtitle = "Doppler radar",
+				body = table.concat(lines, "\n"),
+				colour = SITE_CHOSEN,
+				layer = self.key,
+				item = site.id,
+				actions = { { label = "Sounding", run = function()
+					SoundingView.openNearestBalloon(sx, sy)
+				end } },
+			}
 		end
 	end
 	return self:hitRotation(mx, my, milesPerPixel) or self:hitLightning(mx, my, milesPerPixel)

@@ -331,6 +331,12 @@ local function renderDetail()
 			MapCanvas.frame(bounds[1], bounds[2], bounds[3], bounds[4])
 		end))
 	end
+	for _, action in open.actions or {} do
+		local run = action.run
+		Ui.primary(Ui.button(row, action.label, function()
+			task.spawn(run)
+		end))
+	end
 	Ui.button(row, "Close", function()
 		detail = nil
 		renderDetail()
@@ -998,7 +1004,7 @@ local function build(): ScreenGui
 
 	layers = { outlook :: any, satellite :: any, radar :: any, warnings :: any, watches :: any, discussions :: any, analysis :: any, models :: any, reports :: any, damage :: any, chasers :: any }
 	drawOrder = { outlook :: any, satellite :: any, analysis :: any, models :: any, radar :: any, discussions :: any, watches :: any, warnings :: any, damage :: any, reports :: any, chasers :: any }
-	hitOrder = { chasers :: any, radar :: any, reports :: any, damage :: any, warnings :: any, watches :: any, discussions :: any, outlook :: any }
+	hitOrder = { chasers :: any, radar :: any, reports :: any, damage :: any, warnings :: any, watches :: any, discussions :: any, outlook :: any, models :: any }
 	for _, layer in layers do
 		byKey[layer.key] = layer
 	end

@@ -18,6 +18,26 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
 
 ## True Now
 
+- High Risk hub, Sandbox and Lab (2026-11-30, owner's request; not committed, not published): the experience
+  (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start
+  place), Sandbox 88212262030704 (the live world, `default.project.json`), Lab 123709072243125 (the Sounding Lab,
+  reserved solo servers). Hub: `hub.project.json`, `roblox/Hub` (Storm Glass page, two cards, `HubTravel` remote,
+  no character). Sandbox: `HubController` puts "◀ Hub" in the top bar. Lab: the Sounding Lab's scripts now live in
+  `roblox/Labs/SoundingLab` (copied from soundinglab.rbxl; `soundinglab.project.json` syncs only them, the rest of
+  the place stays hand-built), restyled in Storm Glass, with an Import box: a share code or pasted Wyoming /
+  SHARPpy / CSV / High Risk JSON (Parse.luau; all three website exports checked). Share codes: `server/
+  ShareCodes.js` (memory only, 30 min, 6 characters without look-alikes, any number of uses, 500 held, 12 per sender
+  per 10 min), `POST /api/sounding/share` (the website's Export menu "Send to the game") and `GET /api/game/v1/
+  sounding?code=` (the lab's server, weather_feed_key). Checked: `tests/share-codes.mjs`, `tests/sounding-export.mjs`,
+  Luau compiled. Not yet seen in Studio; no selene run (no selene in the cloud workspace).
+- Soundings in the game (2026-11-30, owner's request; not committed, engine not deployed): `server/GameSoundings.js`
+  serves `sounding.upper` (the balloon sites, named after the nearest bigger town), `sounding.upper.<site>.r<hour>` and
+  `sounding.short.<init>.f<h>.<x>.<y>` (map miles) through GameProducts, cleaned as the website cleans them
+  (`js/forecast/soundingClean.js`, moved out of soundingPanel.js). Game: `Products/SoundingView.luau` (Skew-T with
+  parcel and LCL/LFC/EL, hodograph with RM/LM, the website's key tiles and table; `Shared/SkewT.luau`), opened by a
+  radar's "Sounding" button (the nearest balloon's newest release) and by a click on the short range Models map.
+  ProductFeedService fetches soundings on demand and keeps them (they never change). Checked: `tests/game-soundings.mjs`,
+  a real model column through `gameSounding`, Luau compiled. Not yet seen in Studio.
 - Storm Glass UI (2026-11-29, owner's request; merged to main 2026-11-30): the
   website and the game's weather screen share one dark look (TECH_DECISIONS 2026-11-29). Site: six-item menu, new
   home (outlook hero with hazard bars, in-effect cards), the ingredients map asks questions (`js/forecast/

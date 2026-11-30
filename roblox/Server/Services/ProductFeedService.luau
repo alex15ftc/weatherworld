@@ -54,8 +54,13 @@ local SITE_KEEP_SECONDS = 90
 -- Radar and satellite products made only when asked for, and their loops' earlier scans; and the
 -- lightning (only the radar layer shows it, and it keeps asking while it does), so a server whose
 -- players have no radar on does not pull it every storm tick.
+-- A sounding (server/GameSoundings.js): a balloon's release or a short range run's point. Never changes once made.
+local function isSounding(id: string): boolean
+	return string.match(id, "^sounding%.upper%.[%w_%-]+%.r%d+$") ~= nil or string.match(id, "^sounding%.short%.%d+%.f%d+%.%d+%.%d+$") ~= nil
+end
 local function onDemand(id: string): boolean
 	return id == "lightning"
+		or isSounding(id)
 		or string.match(id, "^radar%.site%.[%w]+%.[%w]+[%.%w]*$") ~= nil
 		or string.match(id, "^radar%.mosaic%.[%w]+[%.%w]*$") ~= nil
 		or string.match(id, "^radar%.rotation%.[%w]+$") ~= nil
@@ -67,7 +72,7 @@ local function isModelHour(id: string): boolean
 	return string.match(id, "^model%.%a+%.%d+%.[%w]+%.f%d+$") ~= nil
 end
 local function isFrame(id: string): boolean
-	return onDemand(id) and (string.match(id, "%.h%d+$") ~= nil or isModelHour(id))
+	return onDemand(id) and (string.match(id, "%.h%d+$") ~= nil or isModelHour(id) or isSounding(id))
 end
 local siteAsked: { [string]: number } = {} -- site product id -> when a player last asked for it
 local fetchOnDemand: ((id: string) -> ())? = nil -- set by the http source
@@ -100,6 +105,17 @@ end
 -- An earlier scan (<loop>.h<seconds>) is asked of the weather server only while the newest product
 -- of its loop, held here, lists it (its `loop`: {"id":"<loop>.h<seconds>",...}).
 local function frameListed(id: string): boolean
+	-- (a sounding: its site in the balloons' index, or its run in the short range model's)
+	local site = string.match(id, "^sounding%.upper%.([%w_%-]+)%.r%d+$")
+	if site then
+		local index = products["sounding.upper"]
+		return index ~= nil and string.find(index.text, `"id":"{site}"`, 1, true) ~= nil
+	end
+	local soundingInit = string.match(id, "^sounding%.short%.(%d+)%.")
+	if soundingInit then
+		local index = products["model.short"]
+		return index ~= nil and string.find(index.text, `"initHourUtc":{soundingInit},`, 1, true) ~= nil
+	end
 	local model, init = string.match(id, "^model%.(%a+)%.(%d+)%.")
 	if model and init then
 		local index = products[`model.{model}`]

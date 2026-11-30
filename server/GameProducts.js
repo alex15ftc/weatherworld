@@ -41,6 +41,8 @@
 //   analysis.*, model.short*,        the mesoanalysis fields and the short and long range models (server/GameFields.js);
 //   model.long*, model.ensemble*  (and the outlook ensemble)
 //                                   analysis.<key> is asked for and listed while asked, like the radar's
+//   sounding.*                      the balloons' and the short range model's soundings (server/GameSoundings.js),
+//                                   made when asked for
 //   survey.<tornado id>             one lifted tornado's damage survey (DAT): its EF contours and
 //                                   damage points; survey.indicators: the damage indicators' tables
 // The manifest lists the report days and surveys of today and yesterday (yesterday's last
@@ -63,6 +65,7 @@ import { LIGHTNING, STRIKE_KIND } from '../js/storms/Lightning.js';
 import { reportTitle, reportText, significantReport, surveyTitle, surveySummary } from '../js/reports/reportText.js';
 import { calendarFor } from '../js/forecast/calendar.js';
 import { isFieldId } from './GameFields.js';
+import { isSoundingId } from './GameSoundings.js';
 
 const KM_PER_MILE = 1.609344;
 
@@ -394,8 +397,9 @@ const REPORT_DAY_ID = /^reports\.day\.(\d+)$/, SURVEY_ID = /^survey\.(.+)$/;
 export class GameProducts {
   // runtime: the weather authority; outlooks, mesoscale, warnings: their runtimes (or null when
   // off); reports: the storm reports and surveys (ReportsRuntime), or null.
-  constructor({ runtime, outlooks = null, mesoscale = null, warnings = null, reports = null, fields = null }) {
+  constructor({ runtime, outlooks = null, mesoscale = null, warnings = null, reports = null, fields = null, soundings = null }) {
     this.runtime = runtime;
+    this.soundings = soundings;
     this.fields = fields;
     this.reports = reports;
     this.producers = new Map();
@@ -437,6 +441,7 @@ export class GameProducts {
       build: () => gameWarnings(warningList ?? { enabled: false })
     });
     this.producers.set('lightning', { source: () => String(runtime.lightning?.hourUtc ?? ''), sourceRef: () => runtime.lightning ?? null, build: () => gameLightning(runtime.lightning) });
+    if (soundings) this.producers.set('sounding.upper', { source: () => String(soundings.indexSource()), sourceRef: () => null, build: () => soundings.index() });
     this.producers.set('radar.sites', { source: () => '', sourceRef: () => runtime.engine ?? null, build: () => gameRadarSites(runtime.radarCatalog()) });
     if (fields) {
       this.producers.set('analysis.index', { source: () => fields.surface.frames.map(f => f.hour).join(','), sourceRef: () => fields.surface.atmosphere, build: () => fields.analysisIndex() });
@@ -517,9 +522,24 @@ export class GameProducts {
   // The kept text of a product, rebuilt if its source has changed (null: no such product).
   product(id) {
     if (this.fields && isFieldId(id)) return this.fieldProduct(id);
+    if (this.soundings && isSoundingId(id)) return this.soundingProduct(id);
     const producer = this.producers.get(id) ?? this.reportProducer(id);
     if (!producer) { if (REPORT_DAY_ID.test(id) || SURVEY_ID.test(id)) this.kept.delete(id); return null; }
     return this.keep(id, producer);
+  }
+
+  // A sounding (GameSoundings.js): built once when asked for (never changes), kept with the other products.
+  soundingProduct(id) {
+    const kept = this.kept.get(id);
+    if (kept) return kept;
+    const body = this.soundings.product(id);
+    if (!body) return null;
+    const text = JSON.stringify(body), entry = { source: id, ref: null, version: hashOf(text), text };
+    this.kept.set(id, entry);
+    // (a model's points are any the players click: only the newest 200 are kept)
+    this.soundingIds = [...(this.soundingIds ?? []), id];
+    while (this.soundingIds.length > 200) this.kept.delete(this.soundingIds.shift());
+    return entry;
   }
 
   // A single radar's tilt: worked out when asked for (the radar pool's threads), then kept for

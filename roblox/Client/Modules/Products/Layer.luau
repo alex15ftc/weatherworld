@@ -19,6 +19,8 @@ export type Detail = {
 	facts: { { string } }?,
 	-- The box around it (west, north, east, south, map miles): the map goes to it when its details open.
 	bounds: { number }?,
+	-- Buttons beside Close ({ label, run }): a radar's "Sounding" (SoundingView).
+	actions: { { label: string, run: () -> () } }?,
 }
 
 -- What the screen gives each layer.
