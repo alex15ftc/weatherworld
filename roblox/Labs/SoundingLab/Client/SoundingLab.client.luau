@@ -1337,6 +1337,13 @@ local function setOpen(open: boolean)
 		stroke.Color = if open then C.accent else C.line
 	end
 end
+-- (2026-11-30) Spawning closes the panel: the storm, the tornado's speeds, the wind readout and the damage survey
+-- (the storm lab's own panels) are what to watch then, and the panel covered them. K or the button opens it again.
+spawnButton.MouseButton1Click:Connect(function()
+	if result then
+		setOpen(false)
+	end
+end)
 hubButton.MouseButton1Click:Connect(function()
 	local why = Places and Places.go(Places.HUB)
 	if why then

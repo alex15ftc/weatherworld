@@ -18,7 +18,8 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
 
 ## True Now
 
-- High Risk hub, Sandbox and Lab (2026-11-30, owner's request; not committed, not published): the experience
+- High Risk hub, Sandbox and Lab (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it; the owner
+  publishes the places and must turn HTTP requests on in each): the experience
   (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start
   place), Sandbox 88212262030704 (the live world, `default.project.json`), Lab 123709072243125 (the Sounding Lab,
   reserved solo servers). Hub: `hub.project.json`, `roblox/Hub` (Storm Glass page, two cards, `HubTravel` remote,
@@ -30,7 +31,13 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   per 10 min), `POST /api/sounding/share` (the website's Export menu "Send to the game") and `GET /api/game/v1/
   sounding?code=` (the lab's server, weather_feed_key). Checked: `tests/share-codes.mjs`, `tests/sounding-export.mjs`,
   Luau compiled. Not yet seen in Studio; no selene run (no selene in the cloud workspace).
-- Soundings in the game (2026-11-30, owner's request; not committed, engine not deployed): `server/GameSoundings.js`
+- The Lab place's storm lab (2026-11-30): the Lab (123709072243125) also runs the tornado-windfield storm lab
+  (that repo's `soundinglab.project.json`). Its assets are not in either Rojo project: ServerStorage.StructureMeshes and
+  PropMeshes, ReplicatedStorage.StructureRigs (buildings, trees, cars, power) were loaded into the place in edit mode
+  from the ids in tornado-windfield `Structures/MeshAssets`, `Props/PropAssets` and `Power/PowerAssets` (its README's
+  snippet), and Workspace.TornadoWindfield carries labcopy.rbxl's 73 lab settings. Without them trees and debris draw
+  as boxes. The Sounding Lab's Spawn button now closes its panel.
+- Soundings in the game (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it): `server/GameSoundings.js`
   serves `sounding.upper` (the balloon sites, named after the nearest bigger town), `sounding.upper.<site>.r<hour>` and
   `sounding.short.<init>.f<h>.<x>.<y>` (map miles) through GameProducts, cleaned as the website cleans them
   (`js/forecast/soundingClean.js`, moved out of soundingPanel.js). Game: `Products/SoundingView.luau` (Skew-T with

@@ -132,3 +132,6 @@ tools/tornadoaudio/out/
 
 # Recorded days and post pictures of the social kit (tools/social)
 data/social/
+
+# local Claude settings (per machine)
+.claude/settings.local.json
