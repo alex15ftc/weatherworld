@@ -3,156 +3,147 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mesoanalysis · High Risk</title>
+  <title>Ingredients map · High Risk</title>
   <!-- The mesoanalysis page (/analysis, js/pages/surfaceAnalysisPage.js): surface observations, an overlay
        field, the analysed fronts and storms, the 6-hourly upper-air soundings (anyone; server/UpperAirRuntime.js) and,
-       for an admin, a sounding for any point. Laid out as the site's other map
-       tools are (css/site.css, "The map tools"). -->
+       for an admin, a sounding for any point. The fields are offered as questions a chaser asks (the questions'
+       buttons pick the field in #parameter); every field is still in the list under them. Laid out as the site's
+       other map tools are (css/site.css, "The map tools"); a sounding opens over the page (js/pages/soundingPanel.js). -->
   <!--site:head-->
   <style>
-    body.with-sounding .bench { grid-template-columns: 300px minmax(0, 1fr) minmax(420px, 560px); }
-    .meso-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
-    .meso-sites { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0; }
-    .meso-sites button { width: 100%; text-align: left; font-size: 13px; padding: 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .meso-list i { display: inline-block; width: 20px; height: 3px; margin-right: 8px; vertical-align: middle; }
+    .meso-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+    .meso-sites { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
+    .meso-sites button { width: 100%; text-align: left; font-size: 13px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .meso-list i { display: inline-block; width: 20px; height: 3px; margin-right: 8px; vertical-align: middle; border-radius: 2px; }
     #surfaceCanvas { cursor: crosshair; }
-    .meso-key { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 13.5px; color: var(--ink-2); }
+    .meso-key { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13.5px; color: var(--ink-2); }
     .meso-key b { color: var(--ink); font-family: var(--mono); }
-    .meso-sounding { display: none; flex-direction: column; gap: 10px; position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; }
-    body.with-sounding .meso-sounding { display: flex; }
-    .meso-sounding header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-    .meso-sounding header strong { font-size: 17px; }
-    .meso-sounding canvas { width: 100%; border: 1px solid #363c42; background: #05080d; }
-    .snd-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font: 12px/1.45 var(--mono); }
-    .snd-tables section { border: 1px solid #363c42; padding: 7px 9px; background: #05080d; }
-    .snd-tables section.wide { grid-column: 1 / -1; }
-    .snd-tables table { width: 100%; border-collapse: collapse; }
-    .snd-tables th { color: var(--muted); font-weight: 600; text-align: right; }
-    .snd-tables td { text-align: right; }
-    .snd-tables th:first-child, .snd-tables td:first-child { text-align: left; color: var(--muted); }
-    .snd-tables dl { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; margin: 0; }
-    .snd-tables dt { color: var(--muted); } .snd-tables dd { margin: 0; text-align: right; }
-    .snd-hazard { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin-top: 8px; padding: 6px; border: 1px solid #363c42; }
-    .snd-hazard small { color: var(--muted); } .snd-hazard b { font-size: 17px; letter-spacing: .04em; }
+    .field-pick { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+    .field-pick label { min-height: 0; font-size: 13.5px; color: var(--ink-2); font-weight: 500; }
+    .bench__main .chart { height: calc(100vh - 360px); }
+    .chart-info { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; min-height: 52px; padding: 8px 14px; background: var(--glass); border: 1px solid var(--edge-soft); border-radius: var(--r); }
+    .chart-info__text { flex: 1 1 320px; font-size: 14px; line-height: 1.45; color: var(--frost-2); }
+    .chart-info__text b { color: var(--frost); margin-right: 6px; }
+    .chart-info__text:empty::before { content: "Surface observations, fronts and storms. Pick a question to lay a field over the map."; }
+    .chart-info__legend { flex: 0 1 280px; }
+    .chart-info__legend small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--frost-3); }
+    @media (max-width: 900px) { .bench__main .chart { height: auto; } }
     body[data-source="replay"] :is(#frameLatest, [data-live]) { display: none !important; }
     body:not([data-source="replay"]) [data-replay] { display: none !important; }
-    body[data-source="replay"] #frameRow { grid-template-columns: repeat(3, 1fr); }
     body[data-source="replay"] #surfaceCanvas { cursor: default; }
-    details.group > summary { cursor: pointer; font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
-    details.group[open] > summary { margin-bottom: 4px; }
-    /* Phones and narrow windows: the map first, then the sounding, then the controls. */
-    @media (max-width: 1250px) {
-      body.with-sounding .bench { grid-template-columns: 300px minmax(0, 1fr); }
-      .meso-sounding { grid-column: 1 / -1; position: static; max-height: none; }
-    }
-    @media (max-width: 900px) {
-      body.with-sounding .bench { grid-template-columns: minmax(0, 1fr); }
-      .meso-sounding { order: -1; }
-      .bench__main { order: -2; }
-      #soundingTitle { scroll-margin-top: 12px; }
-    }
-    @media (max-width: 420px) { .snd-tables { grid-template-columns: 1fr; } }
+    #gifNote:empty { display: none; }
   </style>
 </head>
 <body class="doc" data-page="live">
 <!--site:header-->
 <main id="content" class="wrap wrap--wide">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span data-live>Mesoanalysis</span><span data-replay><a href="/days">Past days</a></span><span data-replay><a data-day-link href="/days">The day</a></span><span data-replay>Mesoanalysis replay</span></nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Today</a><span data-live>Ingredients map</span><span data-replay><a href="/days">Past days</a></span><span data-replay><a data-day-link href="/days">The day</a></span><span data-replay>Analysis replay</span></nav>
   <div class="tool-head">
     <div>
-      <h1><span data-live>Mesoanalysis</span><span data-replay>Mesoanalysis: replay</span></h1>
+      <h1><span data-live>Ingredients map</span><span data-replay>Analysis: replay</span></h1>
       <p class="stamp"><b id="surfaceTime">—</b> · <span id="surfaceStatus">Connecting…</span></p>
     </div>
-    <nav class="tabs" aria-label="Mesoanalysis" data-live>
-      <a href="/analysis" aria-current="page">Surface analysis</a><a href="/synoptic">Synoptic charts</a>
+    <nav class="tabs" aria-label="Analysis" data-live>
+      <a href="/analysis" aria-current="page">Surface</a><a href="/synoptic">Upper air</a>
     </nav>
   </div>
   <hr class="tool-rule" />
   <div class="bench">
     <aside class="bench__side" aria-label="Controls">
-      <section class="group">
-        <h2>Analysis time</h2>
-        <input type="range" id="frameSlider" min="0" max="0" value="0" aria-label="Analysis time" />
-        <div class="row-4" id="frameRow">
-          <button id="framePrev" title="Half an hour earlier">◀</button>
-          <button id="framePlay" title="Loop the last hours">Loop</button>
-          <button id="frameNext" title="Half an hour later">▶</button>
-          <button id="frameLatest" title="Follow the current time" class="on">Now</button>
+      <section class="group" aria-labelledby="askHead">
+        <h2 id="askHead">What do you want to know?</h2>
+        <div class="questions" id="questions">
+          <button type="button" data-field="" aria-pressed="true"><span>Just the surface map</span><small>Stations, fronts, dryline, storms</small></button>
+          <button type="button" data-field="mlcape" aria-pressed="false"><span>Where can storms grow?</span><small>Fuel · mixed-layer CAPE</small></button>
+          <button type="button" data-field="mlcin" aria-pressed="false"><span>Is the lid still on?</span><small>The cap · mixed-layer CIN</small></button>
+          <button type="button" data-field="readiness" aria-pressed="false"><span>Where will storms start?</span><small>Lift against the cap</small></button>
+          <button type="button" data-field="scp" aria-pressed="false"><span>Could storms become supercells?</span><small>Supercell composite</small></button>
+          <button type="button" data-field="srh01" aria-pressed="false"><span>Is there spin near the ground?</span><small>Helicity · lowest 1 km</small></button>
+          <button type="button" data-field="stp" aria-pressed="false"><span>Tornado ingredients?</span><small>Significant tornado parameter</small></button>
+          <button type="button" data-field="dewpoint" aria-pressed="false"><span>Where is the moisture?</span><small>Surface dewpoint</small></button>
         </div>
-        <button id="saveGif" title="Save every time on the slider as one animated picture">Save loop as GIF</button>
-        <button id="saveMp4" title="Save every time on the slider as one video">Save loop as MP4</button>
-        <small id="gifNote"></small>
-      </section>
-      <section class="group">
-        <h2>Overlay</h2>
-        <select id="parameter" aria-label="Overlay field"><option value="">None (observations only)</option></select>
-        <div class="row-3 meso-styles">
-          <button data-style="both" class="on">Both</button>
-          <button data-style="shade">Shading</button>
-          <button data-style="contours">Contours</button>
+        <div class="field-pick">
+          <label for="parameter">Or pick any field</label>
+          <select id="parameter"><option value="">None (observations only)</option></select>
+          <div class="row-3 meso-styles" role="group" aria-label="How to draw the field">
+            <button type="button" data-style="both" class="on">Both</button>
+            <button type="button" data-style="shade">Shading</button>
+            <button type="button" data-style="contours">Lines</button>
+          </div>
         </div>
-        <canvas id="legendBar" class="legend-bar" width="260" height="12"></canvas>
-        <div id="legendTicks" class="legend-ticks"></div>
-        <small id="legendNote">Pick a field to lay over the map.</small>
       </section>
-      <section class="group">
-        <h2>Show</h2>
-        <label><input type="checkbox" id="showStations" checked /> Station observations</label>
-        <label><input type="checkbox" id="showIsobars" checked /> Isobars and pressure centres</label>
-        <label><input type="checkbox" id="showFronts" checked /> Fronts, dryline, outflow boundaries</label>
-        <label><input type="checkbox" id="showStorms" checked /> Storms</label>
-        <label><input type="checkbox" id="showCounties" checked /> County lines and cities</label>
-        <label data-live><input type="checkbox" id="showUpperAir" checked /> Upper-air sites (soundings every 6 h)</label>
+      <section class="group" aria-labelledby="showHead">
+        <h2 id="showHead">On the map</h2>
+        <label>Station observations<input type="checkbox" id="showStations" checked /></label>
+        <label>Isobars and highs and lows<input type="checkbox" id="showIsobars" checked /></label>
+        <label>Fronts, dryline, outflow<input type="checkbox" id="showFronts" checked /></label>
+        <label>Storms<input type="checkbox" id="showStorms" checked /></label>
+        <label>Counties and cities<input type="checkbox" id="showCounties" checked /></label>
+        <label data-live>Weather balloon sites<input type="checkbox" id="showUpperAir" checked /></label>
       </section>
-      <section class="group" id="upperAirGroup" data-live hidden>
-        <h2>Soundings</h2>
+      <section class="group" id="upperAirGroup" data-live hidden aria-labelledby="upperHead">
+        <h2 id="upperHead">Soundings</h2>
         <small id="upperAirNote"></small>
         <ul class="meso-list meso-sites" id="upperAirSites"></ul>
-        <small class="muted">Or select a <b style="color:#5ee0ff">&#9670;</b> on the map.</small>
+        <small>Or select a <b style="color:#5ee0ff">&#9670;</b> on the map.</small>
+        <small data-live data-admin-sounding hidden>Admin: select any point on the map for the sounding there.</small>
       </section>
-      <section class="group">
-        <h2>Analysed lines</h2>
+      <details class="group">
+        <summary>Fronts and storms now</summary>
         <ul class="meso-list" id="surfaceLines"><li class="muted">None yet.</li></ul>
-      </section>
-      <section class="group">
-        <h2>Storms</h2>
         <div id="surfaceStorms" class="note">None right now.</div>
-      </section>
-      <section class="group">
-        <h2>Reading a station</h2>
+      </details>
+      <details class="group">
+        <summary>Reading a station</summary>
         <div class="meso-key">
-          <b style="color:#c0392b">72</b><span>temperature (°F), upper left</span>
-          <b style="color:#1e8449">61</b><span>dewpoint (°F), lower left</span>
+          <b style="color:#ff6b6b">72</b><span>temperature (°F), upper left</span>
+          <b style="color:#5fd77c">61</b><span>dewpoint (°F), lower left</span>
           <b>132</b><span>sea-level pressure: tenths of a hPa, last three digits (132 = 1013.2)</span>
           <b>barb</b><span>points to where the wind comes from; half barb 5 kt, full 10, flag 50</span>
         </div>
-        <small data-live data-admin-sounding hidden>Admin: select any point on the map for the sounding there.</small>
-      </section>
+      </details>
       <details class="group" data-live>
         <summary>World controls (admin)</summary>
         <div class="row-2">
-          <button id="worldAdvance" title="Move the weather on by half an hour now">+30 min</button>
-          <button id="worldAdvanceDay" title="Move the weather on by a full day now">+1 day</button>
+          <button type="button" id="worldAdvance" title="Move the weather on by half an hour now">+30 min</button>
+          <button type="button" id="worldAdvanceDay" title="Move the weather on by a full day now">+1 day</button>
         </div>
         <div class="row-2">
-          <button id="worldClock" title="Stop or restart the world's clock">Pause clock</button>
-          <button id="worldNew" title="Start a different world from another starting number">New world…</button>
+          <button type="button" id="worldClock" title="Stop or restart the world's clock">Pause clock</button>
+          <button type="button" id="worldNew" title="Start a different world from another starting number">New world…</button>
         </div>
         <small id="worldNote">A simulated day takes 3 real hours. These need the admin sign-in at the top of the page.</small>
       </details>
     </aside>
     <div class="bench__main">
-      <div class="chart"><canvas id="surfaceCanvas"></canvas><div id="surfaceTip" class="chart__tip"></div></div>
+      <div class="chart-info">
+        <div class="chart-info__text" id="fieldCard"></div>
+        <div class="chart-info__legend" id="legend" hidden>
+          <canvas id="legendBar" class="legend-bar" width="260" height="12"></canvas>
+          <div id="legendTicks" class="legend-ticks"></div>
+          <small id="legendNote">Pick a field to lay over the map.</small>
+        </div>
+      </div>
+      <div class="chart">
+        <canvas id="surfaceCanvas"></canvas>
+        <div id="surfaceTip" class="chart__tip"></div>
+      </div>
+      <div class="timebar" role="group" aria-label="Analysis time">
+        <button type="button" id="framePrev" title="Half an hour earlier" aria-label="Half an hour earlier">◀</button>
+        <button type="button" id="framePlay" class="go" title="Loop the last hours">Loop</button>
+        <button type="button" id="frameNext" title="Half an hour later" aria-label="Half an hour later">▶</button>
+        <input type="range" id="frameSlider" min="0" max="0" value="0" aria-label="Analysis time" />
+        <button type="button" id="frameLatest" title="Follow the current time" class="on">Now</button>
+        <div class="menu-btn">
+          <button type="button" id="shareMenu" aria-expanded="false" aria-controls="shareItems">Save loop ▾</button>
+          <div id="shareItems" hidden>
+            <button type="button" id="saveGif" title="Save every time on the slider as one animated picture">As a GIF</button>
+            <button type="button" id="saveMp4" title="Save every time on the slider as one video">As an MP4 video</button>
+          </div>
+        </div>
+        <small id="gifNote" class="muted" style="flex-basis:100%" aria-live="polite"></small>
+      </div>
     </div>
-    <aside class="meso-sounding instrument" aria-label="Sounding">
-      <header>
-        <div><strong id="soundingTitle">—</strong><br /><small class="muted" id="soundingNote"></small></div>
-        <button id="soundingClose">Close</button>
-      </header>
-      <canvas id="skewTCanvas" width="640" height="620"></canvas>
-      <canvas id="hodoCanvas" width="640" height="540"></canvas>
-      <div class="snd-tables" id="soundingTables"></div>
-    </aside>
   </div>
 </main>
 <!--site:footer-->

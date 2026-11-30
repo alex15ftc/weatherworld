@@ -6,7 +6,8 @@
 // The time controls step back through the analyses the server has kept.
 // The page also replays a past day (/day/<id>/analysis: the hours server/ReplayArchive.js kept; no soundings or world
 // controls there), and "Save loop as GIF" and "Save loop as MP4" saves the frames on the slider as one picture (js/gif.js).
-import { drawSounding, drawHodograph } from '../sounding.js';
+import { openSounding, closeSounding } from './soundingPanel.js';
+import { questionOf } from '/js/forecast/fieldQuestions.js';
 import { saveLoop, drawChartFrame } from '/js/gif.js';
 import { EF_COLOURS, EFU_COLOUR, efOfMph, efColourOfMph } from '/js/forecast/productColours.js';
 
@@ -105,9 +106,19 @@ function colourAt(value) {
   return stops.at(-1).slice(1);
 }
 
+// The questions a chaser asks, each answered by one field (index.html #questions; the wording is shared with the
+// game: js/forecast/fieldQuestions.js): the card over the map says what the field tells them in plain words.
+function markQuestion() {
+  const key = controls.parameter.value;
+  for (const button of document.querySelectorAll('#questions button')) button.setAttribute('aria-pressed', String(button.dataset.field === key));
+}
 function drawLegend() {
   const bar = $('legendBar'), g = bar.getContext('2d'), ticks = $('legendTicks'), note = $('legendNote');
   g.clearRect(0, 0, bar.width, bar.height); ticks.innerHTML = '';
+  markQuestion();
+  $('legend').hidden = !field;
+  const question = field && questionOf(field.key);
+  $('fieldCard').innerHTML = !field ? '' : question ? `<b>${question.ask}</b>${question.why}` : `<b>${field.label}</b>${field.unit ? `In ${field.unit}.` : ''}`;
   if (!field) { note.textContent = 'Pick a field to lay over the map.'; return; }
   const from = field.shade[0][0], to = field.shade.at(-1)[0];
   g.fillStyle = '#101822'; g.fillRect(0, 0, bar.width, bar.height);
@@ -382,53 +393,26 @@ canvas.addEventListener('mousemove', event => {
 });
 canvas.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
 
-async function showSounding(at) {
+// A sounding opens over the page (js/pages/soundingPanel.js), the same view as on the model pages; the cross on the
+// map marks where it was taken until it is closed.
+function soundingAt(at, title, load, note) {
+  selected = at; draw();
+  openSounding({ title, load, note, onClose: () => { if (selected === at) { selected = null; draw(); } } });
+}
+function showSounding(at) {
   // (a replay keeps the hour's analysis and fields, not the columns a sounding is drawn from; the live world's
   // soundings are an admin's only: the server refuses anyone else)
   if (REPLAY || !worldAdmin) return;
-  selected = at;
-  openPanel();
-  try {
-    const sounding = await getJson(`/api/live/sounding?row=${at.row}&column=${at.column}`);
-    if (selected !== at) return;
-    showSoundingIn(sounding, `${Math.round(at.xKm / 1.609)} mi east, ${Math.round(at.yKm / 1.609)} mi south`, `valid ${clock(sounding.validHourUtc)} UTC${data.latest ? '' : ' (soundings are always for the current time, not the frame shown)'}`);
-  } catch { $('soundingTitle').textContent = 'Sounding not available'; }
+  soundingAt(at, `${Math.round(at.xKm / 1.609)} mi east, ${Math.round(at.yKm / 1.609)} mi south`, () => getJson(`/api/live/sounding?row=${at.row}&column=${at.column}`),
+    sounding => `Live world · valid ${clock(sounding.validHourUtc)} UTC${data.latest ? '' : ' (soundings are always for the current time, not the frame shown)'}`);
 }
-
 // An upper-air site's sounding of the newest release: anyone can open it.
-async function showSiteSounding(site) {
+function showSiteSounding(site) {
   if (REPLAY || !upper) return;
-  const at = { xKm: site.xKm, yKm: site.yKm, site: site.id }, release = upper.releases[0];
-  selected = at;
-  openPanel();
-  try {
-    const sounding = await getJson(`/api/atmosphere/upper-air/sounding?site=${encodeURIComponent(site.id)}`);
-    if (selected !== at) return;
-    showSoundingIn(sounding, `${siteName(site)} upper-air sounding`, `balloon released ${clock(release?.hourUtc ?? sounding.validHourUtc)} UTC · ${nextBalloon()}`);
-  } catch {
-    if (selected !== at) return;
-    clearSounding();
-    $('soundingTitle').textContent = `${siteName(site)}: no sounding yet`; $('soundingNote').textContent = `${nextBalloon()[0].toUpperCase()}${nextBalloon().slice(1)}.`;
-  }
-}
-
-function openPanel() {
-  document.body.classList.add('with-sounding');
-  $('soundingTitle').textContent = 'Loading…'; $('soundingNote').textContent = '';
-  resize();
-  // (on a phone the sounding sits under the map: bring it into view)
-  if (window.matchMedia('(max-width: 900px)').matches) $('soundingTitle').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-function clearSounding() {
-  for (const id of ['skewTCanvas', 'hodoCanvas']) { const c = $(id); c.getContext('2d').clearRect(0, 0, c.width, c.height); }
-  $('soundingTables').innerHTML = '';
-}
-function showSoundingIn(sounding, title, when) {
-  drawSounding($('skewTCanvas'), sounding); drawHodograph($('hodoCanvas'), sounding);
-  const surface = sounding.context?.surface ?? {}, round = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v).toFixed(d) : '—');
-  $('soundingTitle').textContent = title;
-  $('soundingNote').textContent = `${round(surface.temperatureF)}°F / ${round(surface.dewpointF)}°F at the ground · ${when}`;
-  showSoundingTables(sounding);
+  const release = upper.releases[0];
+  if (!release?.sites.includes(site.id)) return;
+  soundingAt({ xKm: site.xKm, yKm: site.yKm, site: site.id }, `${siteName(site)} weather balloon`, () => getJson(`/api/atmosphere/upper-air/sounding?site=${encodeURIComponent(site.id)}`),
+    () => `Released ${clock(release.hourUtc)} UTC · ${nextBalloon()}`);
 }
 
 // --- Upper-air sites: named after the nearest sizeable town, listed in the side panel, picked on the map.
@@ -473,30 +457,7 @@ function describeUpperAir() {
     item.append(button); list.append(item);
   }
 }
-// The tables beside a sounding, laid out as on a SHARPpy-style sounding: parcels, winds by
-// layer, moisture and lapse rates, the composite indices and the possible hazard type.
-const HAZARD_COLOURS = { 'PDS TOR': '#ff4dff', TOR: '#ff4d4d', 'MRGL TOR': '#ff8a8a', SVR: '#facc15', 'MRGL SVR': '#38bdf8', NONE: '#94a3b8' };
-function showSoundingTables(sounding) {
-  const p = sounding.params, d = sounding.display ?? {}, motion = sounding.engineMotion ?? { right: p.stormMotion.right, left: p.stormMotion.left, ordinary: p.meanWind };
-  const n = (v, digits = 0) => (Number.isFinite(Number(v)) ? Number(v).toFixed(digits) : '—');
-  const from = v => `${String(Math.round((Math.atan2(-v.u, -v.v) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0')}/${Math.round(Math.hypot(v.u, v.v))}`;
-  const parcel = (name, row) => `<tr><td>${name}</td><td>${n(row.cape)}</td><td>${n(row.cin)}</td><td>${n(row.lclAglM)}</td><td>${n(row.liftedIndex)}</td><td>${n(row.lfcAglM)}</td><td>${n(row.elAglM)}</td></tr>`;
-  const list = rows => `<dl>${rows.map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join('')}</dl>`;
-  const hazard = d.hazardType ?? 'NONE';
-  $('soundingTables').innerHTML = `
-    <section class="wide"><table><tr><th>PCL</th><th>CAPE</th><th>CINH</th><th>LCL m</th><th>LI</th><th>LFC m</th><th>EL m</th></tr>
-      ${parcel('SFC', p.parcels.surface)}${parcel('ML', p.parcels.mixedLayer)}${parcel('MU', p.parcels.mostUnstable)}</table></section>
-    <section><table><tr><th>Layer</th><th>SRH</th><th>Shear kt</th></tr>
-      <tr><td>SFC-1 km</td><td>${n(p.srh01)}</td><td>${n(p.shear01)}</td></tr><tr><td>SFC-3 km</td><td>${n(p.srh03)}</td><td>${n(p.shear03)}</td></tr>
-      <tr><td>SFC-6 km</td><td></td><td>${n(p.shear06)}</td></tr><tr><td>SFC-8 km</td><td></td><td>${n(d.shear08)}</td></tr></table>
-      ${list([['Storm motion, right', `${from(motion.right)} kt`], ['Storm motion, left', `${from(motion.left)} kt`], ['Mean wind', `${from(motion.ordinary)} kt`], ['4-6 km storm-rel. wind', `${n(d.srw46)} kt`], ['Critical angle', `${n(p.criticalAngle)}°`]])}</section>
-    <section>${list([['PW', `${n(p.precipWater, 2)} in`], ['3CAPE', `${n(d.cape03)} J/kg`], ['DCAPE', `${n(p.dcape)} J/kg`], ['Lapse 0-3 km', `${n(p.lapseRate03km, 1)} C/km`], ['Lapse 3-6 km', `${n(d.lapse36, 1)} C/km`], ['Lapse 850-500', `${n(p.lapseRate850500, 1)} C/km`], ['Lapse 700-500', `${n(p.lapseRate700500, 1)} C/km`], ['Freezing level', `${n(d.freezingAglM)} m`], ['Wet-bulb zero', `${n(d.wetBulbZeroAglM)} m`], ['Mean RH low / mid', `${n(d.lowRh)} / ${n(d.midRh)} %`]])}</section>
-    <section class="wide">${list([['Supercell composite', n(p.scp, 1)], ['Sig. tornado', n(p.stp, 1)], ['Sig. hail', n(d.ship, 1)], ['Wind damage', n(d.windDamage, 1)]])}
-      <div class="snd-hazard"><small>Psbl haz. type</small><b style="color:${HAZARD_COLOURS[hazard] ?? HAZARD_COLOURS.NONE}">${hazard}</b></div></section>`;
-}
-
 canvas.addEventListener('click', event => { const at = pointer(event); if (!at) return; const site = siteNear(at); if (site) showSiteSounding(site); else showSounding(at); });
-$('soundingClose').addEventListener('click', () => { selected = null; document.body.classList.remove('with-sounding'); resize(); });
 
 // --- The world: move it on, stop its clock, or start another one. Admin only: the admin key is kept for
 // this tab under the same name as on the chasers page (a local engine with no key set lets this machine in).
@@ -508,7 +469,7 @@ let worldAdmin = false;
 function setWorldAdmin(admin) {
   worldAdmin = admin;
   for (const note of document.querySelectorAll('[data-admin-sounding]')) note.hidden = !admin;
-  if (!admin && selected && !selected.site) { selected = null; document.body.classList.remove('with-sounding'); }
+  if (!admin && selected && !selected.site) closeSounding();
   for (const id of WORLD_BUTTONS) $(id).disabled = !admin;
 }
 async function checkWorldAdmin() {
@@ -544,7 +505,17 @@ $('worldNew').addEventListener('click', async () => {
 
 // --- Controls.
 for (const control of [controls.stations, controls.isobars, controls.fronts, controls.storms, controls.counties, controls.upperAir]) control.addEventListener('change', draw);
-controls.parameter.addEventListener('change', load);
+controls.parameter.addEventListener('change', () => { markQuestion(); load(); });
+for (const button of document.querySelectorAll('#questions button')) button.addEventListener('click', () => {
+  // (a field this world's server does not list leaves the choice as it was)
+  if (button.dataset.field && ![...controls.parameter.options].some(o => o.value === button.dataset.field)) return;
+  controls.parameter.value = button.dataset.field; markQuestion(); load();
+});
+const share = $('shareMenu'), shareItems = $('shareItems');
+const showShare = open => { shareItems.hidden = !open; share.setAttribute('aria-expanded', String(open)); };
+share.addEventListener('click', () => showShare(shareItems.hidden));
+document.addEventListener('click', event => { if (!event.target.closest('.menu-btn')) showShare(false); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape') showShare(false); });
 for (const button of document.querySelectorAll('[data-style]')) button.addEventListener('click', () => { style = button.dataset.style; for (const other of document.querySelectorAll('[data-style]')) other.classList.toggle('on', other === button); draw(); });
 
 function stopLoop() { if (looping) { clearInterval(looping); looping = null; } }
@@ -567,7 +538,7 @@ for (const format of ['gif', 'mp4']) $(format === 'mp4' ? 'saveMp4' : 'saveGif')
   const frames = data.frames, was = frameHour, button = event.currentTarget, overlay = controls.parameter.selectedOptions[0]?.textContent ?? '';
   // (the map is a square in the middle of the canvas: the picture is of that square)
   const width = 700, height = 700 + 66;
-  button.disabled = true;
+  button.disabled = true; showShare(false);
   try {
     await saveLoop({
       count: frames.length, width, height, delayMs: 350, name: `highrisk-mesoanalysis${REPLAY ? `-${DAY}` : ''}.gif`, format,

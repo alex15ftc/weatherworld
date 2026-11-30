@@ -1,6 +1,6 @@
 # Current
 
-Updated: 2026-11-24
+Updated: 2026-11-30
 
 <!-- Rewrite in place when the objective, what is true now, next actions, or blockers
      change. Write plain sentences a reader with no context can act on. Respect each
@@ -18,6 +18,22 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
 
 ## True Now
 
+- Storm Glass UI (2026-11-29, owner's request; merged to main 2026-11-30): the
+  website and the game's weather screen share one dark look (TECH_DECISIONS 2026-11-29). Site: six-item menu, new
+  home (outlook hero with hazard bars, in-effect cards), the ingredients map asks questions (`js/forecast/
+  fieldQuestions.js`), the models page simplified, and soundings open in one view that fits a screen from a cleaned
+  column (dewpoint stops at the tropopause; CAPE shaded only LFC to EL, CIN only below the LFC). Game: map-first
+  full-screen view with a dock and a switch for every layer (`ProductsController`; radar and warnings on at first; Models
+  is its own page), new Analysis and Models layers fed by `server/GameFields.js`
+  (`analysis.index`, `analysis.<key>[.h<s>]`, `model.short`, `model.short.<init>.<key>.f<h>`; ProductFeedService
+  fetches them on demand). Checked: `tests/site-pages.mjs`, `tests/game-fields.mjs`, the sounding render test, pages
+  screenshotted on a local engine, Luau compiled and linted (selene). Not yet seen in Studio.
+- Large-scale model page removed (2026-11-30, owner's request): `/models/large-scale` and the short range model's
+  synoptic frames are gone (the 7-day at `/models/long-range` keeps its own); `tests/short-range-synoptic.mjs` deleted.
+  The game's Models page now offers every field of a run: short range = radar, rotating-storm (UH) tracks, tornado
+  tracks, then all run parameters ("All fields" switch); 7-day = every field its soundings give (22). The game's
+  short range model can show any run the server holds (`model.short` lists `runs`, newest first), as the website can;
+  the 7-day page shows only the newest run (its run dropdown removed).
 - Tornado sound (2026-11-24, owner's request; branch `audio/tornado-sound`, its own PR): `Client/Modules/
   TornadoAudio` turns each drawn tornado's fields (vc, rc, debris loft, sub-vortices) and the camera's distance in
   its drawing frame into layered sound: rumble, Strouhal roar and hiss, churn, Poisson debris, air absorption.

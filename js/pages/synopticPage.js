@@ -4,8 +4,10 @@
 //
 // Three sources (the page is served at three addresses, synoptic.html):
 //   /synoptic              the analysis of the last 18 hours (server/SynopticRuntime.js)
-//   /models/large-scale    a short range model run, every few forecast hours (?run=<init hour>)
-//   /models/long-range     a long range model run: 7 days from 06Z, every 3 hours (js/forecast/LongRangeModel.js)
+//   /models/long-range     the 7-day model: a long range run, 7 days from 06Z, every 3 hours (js/forecast/
+//                          LongRangeModel.js; always the newest run). (The short range
+//                          model's large-scale view, /models/large-scale, was taken away on 2026-11-30: the 7-day
+//                          model shows the same first days.)
 //   /day/<id>/synoptic     a past day's replay, hour by hour (server/ReplayArchive.js)
 // "Save loop as GIF" and "Save loop as MP4" steps through the frames on show and saves them as one picture (js/gif.js).
 // The view, for everyone, as it first was: it follows the game map east-west as the map drifts, so the map's box
@@ -124,16 +126,17 @@ function setRole(role) {
   document.body.dataset.role = admin ? 'admin' : 'public';
 }
 
-// Where the frames come from: the analysis of the last hours (/synoptic), or a short range model run
-// every few forecast hours (/models/large-scale; ?run=<init hour> names the run, else the newest).
-const MODEL = location.pathname.startsWith('/models'), LONG = location.pathname.startsWith('/models/long-range'), MODEL_API = `/api/models/${LONG ? 'long-range' : 'short-range'}`;
+// Where the frames come from: the analysis of the last hours (/synoptic), or the 7-day model's run every few
+// forecast hours (/models/long-range; always the newest run).
+const MODEL = location.pathname.startsWith('/models'), LONG = MODEL, MODEL_API = '/api/models/long-range';
 // (a past day's replay: its kept hours, named like a model run's frames)
 const DAY = location.pathname.match(/^\/day\/([A-Za-z0-9-]+)\/synoptic/)?.[1] ?? null, REPLAY = Boolean(DAY), STEPPED = MODEL || REPLAY;
-let runInit = MODEL && query.get('run') !== null && Number.isFinite(Number(query.get('run'))) ? Number(query.get('run')) : null;
+// (only the newest 7-day run is shown: the page names it, there is no choosing another)
+const runInit = null;
 document.body.dataset.source = REPLAY ? 'replay' : MODEL ? 'model' : 'analysis';
-if (MODEL) { $('synHeading').textContent = LONG ? 'Long range model' : 'Large-scale view'; document.title = `${LONG ? 'Long range model' : 'Large-scale view'} · Models · High Risk`; }
+if (MODEL) { $('synHeading').textContent = '7-day model'; document.title = '7-day model · Models · High Risk'; }
 if (LONG) document.body.dataset.long = '1';
-if (LONG) { $('crumbModel').textContent = 'Long range'; $('tabLargeScale').removeAttribute('aria-current'); $('tabLongRange').setAttribute('aria-current', 'page'); $('runNote').textContent = 'Select a point inside the game map\'s box for the run\'s sounding there. The long range model: a 7-day run from each 0600 UTC, every 3 forecast hours, without storms. Like a real forecast it has a timing error: systems reach the map a little early or late, more so with each day ahead.'; }
+if (LONG) { $('crumbModel').textContent = '7 days'; $('tabLongRange').setAttribute('aria-current', 'page'); $('runNote').textContent = 'Select a point inside the game map\'s box for the run\'s sounding there. The long range model: a 7-day run from each 0600 UTC, every 3 forecast hours, without storms. Like a real forecast it has a timing error: systems reach the map a little early or late, more so with each day ahead.'; }
 if (REPLAY) { $('synHeading').textContent = 'Large-scale charts: replay'; document.title = 'Large-scale replay · Past days · High Risk'; for (const link of document.querySelectorAll('[data-day-link]')) link.href = `/day/${DAY}`; }
 const api = REPLAY
   ? { frame: hour => `/api/day/${DAY}/replay/synoptic/frame${hour === null ? '' : `?frame=${hour}`}`, field: (key, hour) => `/api/day/${DAY}/replay/synoptic/field?frame=${hour}&key=${encodeURIComponent(key)}` }
@@ -241,16 +244,10 @@ function describeFrameStrip() {
   }
 }
 
-// The model run's list (large-scale view of the models): the runs the server holds, the newest first.
+// The run on show: always the newest the server holds.
 function describeRun() {
-  const select = $('runSelect'), runs = [...data.run.runs].reverse(), key = runs.map(r => `${r.initHourUtc}:${r.partial ? r.readyHours : ''}`).join(',');
-  if (select.dataset.key !== key) {
-    select.dataset.key = key;
-    // (the long range runs are a day apart, all from the same hour: each is named by how old it is)
-    const age = r => { const days = Math.round((runs[0].initHourUtc - r.initHourUtc) / 24); return r === runs[0] ? ' (newest)' : LONG ? ` · ${days} day${days === 1 ? '' : 's'} older` : ''; };
-    select.innerHTML = runs.map(r => `<option value="${r.initHourUtc}">${clock(r.initHourUtc).slice(0, 2)}Z run · ${LONG ? `${Math.round(r.hours / 24)} days` : `${r.hours} h`}${r.partial ? ` (ready to F${String(r.readyHours ?? 0).padStart(3, '0')})` : ''}${age(r)}</option>`).join('');
-  }
-  select.value = String(data.run.initHourUtc);
+  const r = data.run;
+  $('runLabel').textContent = `${clock(r.initHourUtc).slice(0, 2)}Z run · ${LONG ? `${Math.round(r.hours / 24)} days` : `${r.hours} h`}${r.partial ? ` (ready to F${String(r.readyHours ?? 0).padStart(3, '0')})` : ''}`;
 }
 
 // The share view's title, time and key.
@@ -767,7 +764,6 @@ $('framePlay').addEventListener('click', () => {
   let index = 0, busy = false;
   looping = setInterval(async () => { if (busy || !data?.frames) return; busy = true; frameHour = data.frames[index % data.frames.length]; index++; await load(); busy = false; }, LOOP_MS);
 });
-$('runSelect').addEventListener('change', event => { stopLoop(); runInit = Number(event.target.value); frameHour = null; const url = new URL(location.href); url.searchParams.set('run', runInit); history.replaceState(null, '', url); load(); });
 // The loop on show as a GIF: every frame the time control steps through, each with its title and time.
 for (const format of ['gif', 'mp4']) $(format === 'mp4' ? 'saveMp4' : 'saveGif').addEventListener('click', async event => {
   if (data?.status !== 'ready') return;

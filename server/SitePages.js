@@ -16,7 +16,6 @@ const SITE_PAGES = [
   [/^\/analysis\/?$/, 'index.html'],
   [/^\/synoptic\/?$/, 'synoptic.html'],
   [/^\/models\/?$/, 'models.html'],
-  [/^\/models\/large-scale\/?$/, 'synoptic.html'],
   [/^\/models\/long-range\/?$/, 'synoptic.html'],
   [/^\/days\/?$/, 'days.html'],
   [/^\/day\/[A-Za-z0-9-]+\/?$/, 'days.html'],

@@ -110,7 +110,8 @@ export class ShortRangeRuntime {
     return run ? { initHourUtc: run.initHourUtc, tracks: run.tracks } : null;
   }
 
-  // The large-scale view of a run (the newest when none is named), for the model page: its frames are the
+  // The large-scale view of a run (the newest when none is named), for the 7-day page (the long range model's runs,
+  // LongRangeRuntime; the short range model keeps no large-scale frames since 2026-11-30): its frames are the
   // whole large-scale model every few forecast hours, described and computed by the live world's synoptic
   // runtime (the same grid). hour: the valid hour of the frame wanted (the run's start when left out).
   synopticRuns() { return this.runs.filter(run => !run.failed && run.synoptic?.length); }

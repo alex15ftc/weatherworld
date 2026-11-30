@@ -5,48 +5,69 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>High Risk Storm Prediction Center</title>
   <meta name="description" content="Live forecasts for a simulated world: convective outlooks, watches, warnings and analysis from the High Risk engine." />
-  <!-- The site's front page: today's outlook, what is in effect now, and the way into the analysis tools. -->
+  <!-- The site's front page: today's outlook and its hazards, what is in effect now, and the ways into the tools. -->
   <!--site:head-->
   <style>
-    .lead { padding-top: 26px; }
-    .now { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); margin-top: 34px; }
-    .now a { display: block; padding: 14px 16px 14px 0; color: var(--ink); text-decoration: none; border-left: 1px solid var(--rule-soft); padding-left: 16px; }
-    .now a:first-child { border-left: 0; padding-left: 0; }
-    .now a:hover span:last-child { text-decoration: underline; }
-    .now .alert { color: var(--alert); }
-    @media (max-width: 860px) { .now { grid-template-columns: 1fr 1fr; } .now a:nth-child(3) { border-left: 0; padding-left: 0; } .now a:nth-child(n+3) { border-top: 1px solid var(--rule-soft); } }
-    .tools li { padding: 10px 0; border-bottom: 1px solid var(--rule-soft); }
-    .tools { list-style: none; margin: 0; padding: 0; }
-    .tools a { font-weight: 700; }
-    .tools span { display: block; color: var(--ink-2); font-size: 15.5px; }
+    .lead { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 36px; align-items: start; padding-top: 30px; }
+    .lead__map { position: relative; }
+    .lead__map img { display: block; width: 100%; height: auto; border-radius: var(--r); border: 1px solid var(--edge-soft); background: #fff; }
+    .lead__text { display: flex; flex-direction: column; gap: 18px; }
+    .lead__text .lead-head { margin: 0; }
+    .lead__text p { margin: 0; }
+    .meters { display: flex; flex-direction: column; gap: 14px; }
+    .meter { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; }
+    .meter b { font-size: 15px; }
+    .meter__bar { height: 10px; border-radius: 5px; background: var(--edge-soft); overflow: hidden; }
+    .meter__bar i { display: block; height: 100%; border-radius: 5px; }
+    .meter__pct { font: 600 14px var(--mono); color: var(--frost-2); }
+    .meter small { grid-column: 2 / -1; font-size: 13.5px; color: var(--frost-3); margin-top: -2px; }
+    .later { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .later a { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: var(--r); background: var(--glass); border: 1px solid var(--edge-soft); color: var(--ink); text-decoration: none; }
+    .later a:hover { background: var(--glass-2); border-color: var(--edge); }
+    .later small { color: var(--frost-3); font-size: 13.5px; line-height: 1.45; }
+    .now .card { gap: 4px; }
+    .now .card .count { margin: 4px 0 0; }
+    .now .dot { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--frost-2); }
+    .now .dot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+    .now .card.alert { border-color: #ff3b3b; background: #2a1016; }
+    .now .card.alert .count { color: #ff8a8a; }
+    @media (max-width: 960px) { .lead { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 520px) { .later { grid-template-columns: 1fr; } .meter { grid-template-columns: 70px minmax(0, 1fr) auto; } }
   </style>
 </head>
 <body class="doc">
 <!--site:header-->
 <main id="content" class="wrap">
-  <section class="lead split split--map">
-    <figure class="map">
+  <section class="lead" aria-labelledby="leadSentence">
+    <div class="lead__map">
       <a href="/outlook/day1"><img id="leadMap" alt="Day 1 categorical outlook map" width="1000" height="1098" /></a>
-      <figcaption id="leadTimes"></figcaption>
-    </figure>
-    <div>
+    </div>
+    <div class="lead__text">
       <p class="kicker">Day 1 convective outlook</p>
       <p id="leadRisk"></p>
       <h1 class="lead-head" id="leadSentence">Loading the outlook…</h1>
-      <dl class="facts" id="leadFacts"></dl>
-      <p style="margin-top:16px"><a href="/outlook/day1"><b>Read the full outlook and discussion</b></a></p>
-      <div class="cols-3" style="grid-template-columns:1fr 1fr;margin-top:26px" id="later"></div>
+      <div class="panel meters" id="meters" hidden></div>
+      <div class="btn-row">
+        <a class="btn btn--go" href="/outlook/day1">Read the full outlook</a>
+        <a class="btn" href="/analysis">See the ingredients</a>
+      </div>
+      <p class="stamp" id="leadTimes"></p>
+      <div class="later" id="later"></div>
     </div>
   </section>
 
-  <nav class="now" aria-label="In effect now" id="now">
-    <a href="/watches"><span class="count" id="nWatch">–</span><span>watches in effect</span></a>
-    <a href="/warnings"><span class="count" id="nTor">–</span><span>tornado warnings</span></a>
-    <a href="/warnings"><span class="count" id="nSvr">–</span><span>other warnings</span></a>
-    <a href="/analysis"><span class="count" id="nStorm">–</span><span>storms on the map</span></a>
-  </nav>
+  <section class="section now" aria-labelledby="nowHead">
+    <h2 id="nowHead">In effect now</h2>
+    <div class="cards">
+      <a class="card" id="cardTor" href="/warnings"><span class="dot" style="--c:#e5243b">Tornado warnings</span><span class="count" id="nTor">–</span></a>
+      <a class="card" href="/warnings"><span class="dot" style="--c:#ffb020">Other warnings</span><span class="count" id="nSvr">–</span></a>
+      <a class="card" href="/watches"><span class="dot" style="--c:#ffe066">Watches</span><span class="count" id="nWatch">–</span></a>
+      <a class="card" href="/discussions"><span class="dot" style="--c:#2f7fb3">Discussions in effect</span><span class="count" id="nMd">–</span></a>
+      <a class="card" href="/analysis"><span class="dot" style="--c:#4cc9f0">Storms on the map</span><span class="count" id="nStorm">–</span></a>
+    </div>
+  </section>
 
-  <div class="split" style="margin-top:6px">
+  <div class="split">
     <section class="section">
       <h2>Watches <a href="/watches">All watches</a></h2>
       <div class="table-scroll"><table class="list" id="watches"></table></div>
@@ -59,28 +80,43 @@
     </section>
   </div>
 
-  <div class="split">
-    <section class="section">
-      <h2>Look at the atmosphere</h2>
-      <ul class="tools">
-        <li><a href="/analysis">Mesoanalysis and soundings</a><span>Surface observations, instability, shear and a sounding for any point on the map.</span></li>
-        <li><a href="/synoptic">Synoptic charts</a><span>The jet stream, 500 mb vorticity, fronts and moisture across the whole large-scale model, as a loop.</span></li>
-        <li><a href="/models">Model runs</a><span>The short-range model and the ensemble behind each outlook.</span></li>
-        <li><a href="/chasers">Chaser network</a><span>Where every chaser in every server is right now, and where they drove on past days.</span></li>
-      </ul>
-    </section>
-    <section class="section">
-      <h2>One sky for everyone</h2>
-      <p>High Risk is a storm-chasing world with weather that is simulated, not scripted. A single engine runs the
-        atmosphere for every server, so every player sees the same storms at the same moment, and the forecasts on
-        this site are made for that sky before the storms form.</p>
-      <p>The world runs eight days to each real day. <a href="/about">How it works</a></p>
-    </section>
-  </div>
+  <section class="section" aria-labelledby="toolsHead">
+    <h2 id="toolsHead">Plan your chase</h2>
+    <div class="cards">
+      <a class="card" href="/analysis"><b>Ingredients map</b><span>Where the air can make storms right now: fuel, wind shear, tornado ingredients, and a sounding for any upper-air site.</span><span class="go">Open the analysis →</span></a>
+      <a class="card" href="/models"><b>Model runs</b><span>What the next 18 hours might bring: simulated radar, rotating storms, and the ensemble's tornado chances.</span><span class="go">Open the models →</span></a>
+      <a class="card" href="/synoptic"><b>Upper-air charts</b><span>The jet stream, troughs and fronts across the whole large-scale model, as a loop.</span><span class="go">Open the charts →</span></a>
+      <a class="card" href="/days"><b>Past days</b><span>The forecast against what happened, with every tornado's track, damage survey and radar loop.</span><span class="go">Browse past days →</span></a>
+    </div>
+  </section>
+
+  <section class="section prose">
+    <h2>One sky for everyone</h2>
+    <p>High Risk is a storm-chasing world with weather that is simulated, not scripted. A single engine runs the
+      atmosphere for every server, so every player sees the same storms at the same moment, and the forecasts on
+      this site are made for that sky before the storms form. The world runs eight days to each real day.
+      <a href="/about">How it works</a></p>
+  </section>
 </main>
 <!--site:footer-->
 <script type="module">
 import { $, getJson, loadCalendar, utcText, localText, riskTag, escapeHtml } from '/js/site.js';
+// Each hazard's line: the highest chance the outlook draws (within its radius of a point), on the outlook's own
+// steps, and what its hatching means where there is any. The colours match the hazards' outlook maps.
+const HAZARD = { tornado: ['Tornado', '#ff6b6b'], wind: ['Wind', '#5aa9ff'], hail: ['Hail', '#7fe0a8'], severe: ['Severe', '#ffc857'] };
+function meters(outlook) {
+  const rows = (outlook.hazardOrder ?? []).map(key => {
+    const h = outlook.hazards?.[key], [name, colour] = HAZARD[key] ?? [key, '#4cc9f0'];
+    if (!h) return '';
+    const level = h.top?.level ?? 0, steps = h.contourLevels ?? [level || 1];
+    const fill = level ? Math.max(0.06, (steps.indexOf(level) + 1) / steps.length) : 0;
+    const note = h.top?.cig ? h.cigMeaning?.[h.top.cig] : '';
+    return `<div class="meter"><b>${name}</b><span class="meter__bar"><i style="width:${(fill * 100).toFixed(0)}%;background:${colour}"></i></span>`
+      + `<span class="meter__pct">${level ? `${level}%` : 'none'}</span>${note ? `<small>${escapeHtml(note[0].toUpperCase() + note.slice(1))}</small>` : ''}</div>`;
+  }).join('');
+  $('#meters').innerHTML = rows ? `${rows}<small class="muted">Highest chance within ${outlook.radiusMiles ?? 25} miles of a point. ${escapeHtml(outlook.mainHazards ?? '')}</small>` : '';
+  $('#meters').hidden = !rows;
+}
 let version = null;
 async function outlooks() {
   const index = await getJson('/api/outlook/index');
@@ -88,19 +124,19 @@ async function outlooks() {
   if (d1.status === 'issued') {
     $('#leadRisk').innerHTML = riskTag(d1.highest);
     $('#leadSentence').textContent = d1.sentence ?? d1.headline;
-    $('#leadFacts').innerHTML = [['Main hazards', d1.mainHazards], ['Issued', `${utcText(d1.issuedHourUtc)} (${localText(d1.issuedHourUtc)})`], ['Valid until', utcText(d1.validToHourUtc)]]
-      .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join('');
-    $('#leadTimes').textContent = `Categorical outlook, issued ${utcText(d1.issuedHourUtc)}.`;
+    $('#leadTimes').textContent = `Issued ${utcText(d1.issuedHourUtc)} (${localText(d1.issuedHourUtc)}) · valid until ${utcText(d1.validToHourUtc)}`;
+    if (d1.version !== version) getJson('/api/outlook/day1').then(o => meters({ ...o, mainHazards: d1.mainHazards ? `Expect ${d1.mainHazards}.` : '' })).catch(() => {});
   } else $('#leadSentence').textContent = d1.status === 'running' ? 'The Day 1 outlook is being prepared.' : 'No Day 1 outlook has been issued yet.';
   if (d1.version !== version) { version = d1.version; $('#leadMap').src = `/api/outlook/day1.svg?v=${version ?? ''}`; }
-  $('#later').innerHTML = rest.map(d => `<div class="entry"><h3><a href="/outlook/${d.day}">Day ${d.day.slice(3)} outlook</a></h3>${d.status === 'issued' ? `${riskTag(d.highest)}<p>${escapeHtml(d.sentence ?? '')}</p>` : '<p>Not issued yet.</p>'}</div>`).join('');
+  $('#later').innerHTML = rest.map(d => `<a href="/outlook/${d.day}"><b>Day ${d.day.slice(3)}</b>${d.status === 'issued' ? `<span>${riskTag(d.highest)}</span><small>${escapeHtml(d.sentence ?? '')}</small>` : '<small>Not issued yet.</small>'}</a>`).join('');
 }
 async function products() {
   const [feed, health] = await Promise.all([getJson('/api/products/feed'), getJson('/api/health')]);
   const now = feed.nowHourUtc, live = list => (list ?? []).filter(x => x.validToHourUtc > now);
   const watches = live(feed.watches).sort((a, b) => b.number - a.number), warnings = live(feed.warnings), tornado = warnings.filter(w => w.type === 'tornado').length;
   $('#nWatch').textContent = watches.length; $('#nTor').textContent = tornado; $('#nSvr').textContent = warnings.length - tornado; $('#nStorm').textContent = health.stormCount;
-  $('#nTor').classList.toggle('alert', tornado > 0);
+  $('#nMd').textContent = live(feed.discussions).length;
+  $('#cardTor').classList.toggle('alert', tornado > 0);
   $('#watches').innerHTML = watches.length ? '<thead><tr><th>Watch</th><th>Area</th><th>Until</th></tr></thead><tbody>' + watches.map(w =>
     `<tr><td><a href="/watch/${w.number}">${w.type === 'tornado' ? 'Tornado' : 'Severe'} ${w.number}</a>${w.pds ? ' <span class="tag tag--pds">PDS</span>' : ''}</td><td>${escapeHtml(w.where)}</td><td class="time">${escapeHtml(w.untilLocal)}</td></tr>`).join('') + '</tbody>' : '';
   $('#noWatches').hidden = watches.length > 0;

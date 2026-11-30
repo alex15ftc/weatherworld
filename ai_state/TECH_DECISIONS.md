@@ -16,6 +16,23 @@
 
 ## Decisions
 
+### 2026-11-29 — The website and the game's weather screen share the "Storm Glass" look; fields are asked as questions
+
+- Status: `active` (supersedes the look in [2026-11-12 — The engine's pages are one website with shared parts and a light, plain look])
+- Decision: the website (`css/site.css`) and the weather screen (`roblox/Client/Modules/Products/Ui.luau`) use one
+  dark system: a night ground (#0b1220), glass panels, one cool accent (#4cc9f0) for what is chosen or what to do
+  next, amber (#ffc857) only to mark a forecast, every other colour the weather's own with its name beside it;
+  rounded panels, 44 px buttons on the site (36 in game), on/off as switches, Space Grotesk headings (`fonts/`, OFL).
+  The menu is six items (Today, Outlooks, Alerts, Analysis, Models, Chasers). Mesoanalysis fields are offered as the
+  questions a chaser asks (`js/forecast/fieldQuestions.js`, one list for the site and the game), all fields still
+  listed. A sounding opens as one view that fits a screen (`js/pages/soundingPanel.js`), drawn from a cleaned column.
+  In game the screen is map-first with a dock of groups and one panel open; the Analysis and Models layers draw
+  `analysis.*` and `model.short*` products (`server/GameFields.js`).
+- Rationale: the owner asked (2026-11-29) for a smoother look that still reads as a weather game, simpler fields and
+  human-centred buttons, the site treated as a real product, and the mesoanalysis and models in game; the owner
+  picked "Storm Glass" over a refined light "Forecast Office" look and a neon "Chase HUD" (design canvas).
+- Follow-up: the in-game layers are not yet seen in Studio; soundings in game wait for weather balloons (owner).
+
 ### 2026-11-24 — Structures break piece by piece: DOD capacities per piece, the unit moved by force balance
 
 - Status: active
@@ -303,7 +320,7 @@
 
 ### 2026-11-12 — The engine's pages are one website with shared parts and a light, plain look
 
-- Status: `active`
+- Status: `superseded by [2026-11-29 — Storm Glass]` for the look; the shared parts and address list stand
 - Decision: every page takes its header and footer from `site/*.html`, put in by the server when it sends the page
   (`server/SitePages.js`, which also holds the address list); no build step, no client-side templating. Document
   pages are light by default (dark when the reader's system is), with square corners, rules and tables instead of
