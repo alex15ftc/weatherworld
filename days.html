@@ -28,7 +28,7 @@
     .day-tools button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
     .day-tools button:disabled { opacity: .55; cursor: default; }
     .card-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--rule); background: #fff; }
-    .card-frame .card { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--k, 1)); }
+    .card-frame .daycard { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--k, 1)); }
     .section > h2 .day-tools { font-weight: 400; }
     table.list td.act { white-space: nowrap; text-align: right; }
     table.list td.act button { appearance: none; background: var(--page); color: var(--ink); border: 1px solid var(--rule); border-radius: 2px; padding: 4px 10px; font: 600 14px var(--sans); cursor: pointer; }
@@ -72,34 +72,35 @@
     body.share .section[data-card]:not(.shown) { display: none; }
   </style>
   <style id="cardCss">
-    /* The pictures: drawn 1600 x 900 and scaled to fit. This sheet goes into the saved PNG as it is. */
-    .card { width: 1600px; height: 900px; display: flex; flex-direction: column; background: #fff; color: #1b1b1b; font: 400 25px/1.4 "Public Sans", sans-serif; text-align: left; }
-    .card * { box-sizing: border-box; margin: 0; }
-    .card .top { display: flex; justify-content: space-between; align-items: center; gap: 30px; padding: 14px 30px; background: #0b3a57; color: #fff; border-bottom: 5px solid #f2b632; }
-    .card .top b { font-size: 35px; font-weight: 750; }
-    .card .top span { font: 600 25px "IBM Plex Mono", monospace; white-space: nowrap; }
-    .card .body { flex: 1; min-height: 0; display: flex; gap: 34px; padding: 22px 30px 16px; }
-    .card .map { flex: none; height: 100%; }
-    .card .map svg { display: block; height: 100%; width: auto; border: 1px solid #9aa0a6; }
-    .card .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-    .card .kicker { font-size: 20px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: #5c5f62; }
-    .card .risk { align-self: flex-start; margin: 10px 0 12px; padding: 4px 16px; font-size: 27px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; border: 2px solid rgba(0, 0, 0, .4); color: #111; }
-    .card .headline { font-size: 39px; line-height: 1.17; font-weight: 750; letter-spacing: -.01em; }
-    .card .hazards { margin-top: 14px; padding-top: 12px; border-top: 2px solid #1b1b1b; font-size: 24px; }
-    .card .hazards b { display: block; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; color: #5c5f62; }
-    .card .minis { margin-top: auto; display: flex; gap: 16px; }
-    .card .minis figure { flex: 1; min-width: 0; max-width: 270px; }
-    .card .minis svg { display: block; width: 100%; height: auto; border: 1px solid #9aa0a6; }
-    .card .minis figcaption { font-size: 19px; font-weight: 700; padding-top: 5px; }
-    .card .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; margin-top: 14px; border-top: 2px solid #1b1b1b; }
-    .card .stats div { padding: 10px 0 9px; border-bottom: 1px solid #c9cccf; font-size: 21px; color: #45484b; line-height: 1.25; }
-    .card .stats b { display: block; font: 600 38px/1.1 "IBM Plex Mono", monospace; color: #1b1b1b; }
-    .card .verify { margin-top: 14px; font-size: 25px; font-weight: 600; }
-    .card .key { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 20px; align-items: center; }
-    .card .key i { display: inline-block; width: 34px; height: 9px; margin-right: 7px; border: 1.5px solid #111; vertical-align: middle; }
-    .card .key .area i { height: 20px; width: 26px; border: 1.5px solid rgba(0, 0, 0, .45); }
-    .card .foot { display: flex; justify-content: space-between; padding: 9px 30px 11px; background: #f3f4f2; border-top: 1px solid #c9cccf; font-size: 20px; color: #45484b; }
-    .card .foot b { color: #1b1b1b; }
+    /* The pictures: drawn 1600 x 900 and scaled to fit. This sheet goes into the saved PNG as it is. Their class is
+       .daycard, not .card: the site's .card (css/site.css, light text for the dark pages) painted over their white. */
+    .daycard { width: 1600px; height: 900px; display: flex; flex-direction: column; background: #fff; color: #1b1b1b; font: 400 25px/1.4 "Public Sans", sans-serif; text-align: left; }
+    .daycard * { box-sizing: border-box; margin: 0; }
+    .daycard .top { display: flex; justify-content: space-between; align-items: center; gap: 30px; padding: 14px 30px; background: #0b3a57; color: #fff; border-bottom: 5px solid #f2b632; }
+    .daycard .top b { font-size: 35px; font-weight: 750; }
+    .daycard .top span { font: 600 25px "IBM Plex Mono", monospace; white-space: nowrap; }
+    .daycard .body { flex: 1; min-height: 0; display: flex; gap: 34px; padding: 22px 30px 16px; }
+    .daycard .map { flex: none; height: 100%; }
+    .daycard .map svg { display: block; height: 100%; width: auto; border: 1px solid #9aa0a6; }
+    .daycard .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .daycard .kicker { font-size: 20px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: #5c5f62; }
+    .daycard .risk { align-self: flex-start; margin: 10px 0 12px; padding: 4px 16px; font-size: 27px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; border: 2px solid rgba(0, 0, 0, .4); color: #111; }
+    .daycard .headline { font-size: 39px; line-height: 1.17; font-weight: 750; letter-spacing: -.01em; }
+    .daycard .hazards { margin-top: 14px; padding-top: 12px; border-top: 2px solid #1b1b1b; font-size: 24px; }
+    .daycard .hazards b { display: block; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; color: #5c5f62; }
+    .daycard .minis { margin-top: auto; display: flex; gap: 16px; }
+    .daycard .minis figure { flex: 1; min-width: 0; max-width: 270px; }
+    .daycard .minis svg { display: block; width: 100%; height: auto; border: 1px solid #9aa0a6; }
+    .daycard .minis figcaption { font-size: 19px; font-weight: 700; padding-top: 5px; }
+    .daycard .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; margin-top: 14px; border-top: 2px solid #1b1b1b; }
+    .daycard .stats div { padding: 10px 0 9px; border-bottom: 1px solid #c9cccf; font-size: 21px; color: #45484b; line-height: 1.25; }
+    .daycard .stats b { display: block; font: 600 38px/1.1 "IBM Plex Mono", monospace; color: #1b1b1b; }
+    .daycard .verify { margin-top: 14px; font-size: 25px; font-weight: 600; }
+    .daycard .key { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 20px; align-items: center; }
+    .daycard .key i { display: inline-block; width: 34px; height: 9px; margin-right: 7px; border: 1.5px solid #111; vertical-align: middle; }
+    .daycard .key .area i { height: 20px; width: 26px; border: 1.5px solid rgba(0, 0, 0, .45); }
+    .daycard .foot { display: flex; justify-content: space-between; padding: 9px 30px 11px; background: #f3f4f2; border-top: 1px solid #c9cccf; font-size: 20px; color: #45484b; }
+    .daycard .foot b { color: #1b1b1b; }
   </style>
 </head>
 <body class="doc">
@@ -129,11 +130,11 @@
     <p class="day-tools" id="dayAdmin" hidden><button id="saveDay" class="primary">Save this summary</button><button id="removeDay">Remove this saved day</button><span class="muted" id="dayNote"></span></p>
     <section class="section" data-card="outlook" style="margin-top:18px">
       <h2>The forecast <span class="day-tools"><button data-png="outlook">Save as PNG</button><a class="button" data-alone="outlook">Open alone</a></span></h2>
-      <div class="card-frame"><div class="card" id="cardOutlook"></div></div>
+      <div class="card-frame"><div class="daycard" id="cardOutlook"></div></div>
     </section>
     <section class="section" data-card="tracks">
       <h2>What happened <span class="day-tools"><button data-png="tracks">Save as PNG</button><a class="button" data-alone="tracks">Open alone</a></span></h2>
-      <div class="card-frame"><div class="card" id="cardTracks"></div></div>
+      <div class="card-frame"><div class="daycard" id="cardTracks"></div></div>
     </section>
     <section class="section day-more" id="tornadoBox" hidden>
       <h2 id="tornadoTitle">Tornado</h2>
