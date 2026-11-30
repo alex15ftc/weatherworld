@@ -712,6 +712,7 @@ canvas.addEventListener('click', event => {
   stopPlay();
   openSounding({
     title: `${Math.round(x / MILE_KM)} mi east, ${Math.round(y / MILE_KM)} mi south`,
+    meta: { xMi: x / MILE_KM, yMi: y / MILE_KM, source: 'short range model' },
     load: async () => { const sounding = await getJson(`/api/models/short-range/sounding?init=${S.init}&hour=${hour}&row=${row}&column=${column}`); if (!sounding) throw new Error('none'); return sounding; },
     note: s => `${round(s.context?.surface?.temperatureF)}°F / ${round(s.context?.surface?.dewpointF)}°F at the ground · short range model, ${runName(s.initHourUtc)} run, ${fLabel(s.forecastHour * 60)} · valid ${clock(s.validHourUtc)}`
   });

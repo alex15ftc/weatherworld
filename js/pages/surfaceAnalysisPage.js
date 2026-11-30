@@ -397,7 +397,8 @@ canvas.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
 // map marks where it was taken until it is closed.
 function soundingAt(at, title, load, note) {
   selected = at; draw();
-  openSounding({ title, load, note, onClose: () => { if (selected === at) { selected = null; draw(); } } });
+  const meta = { xMi: at.xKm / 1.609344, yMi: at.yKm / 1.609344, site: at.site ?? null, source: at.site ? 'weather balloon (live world)' : 'live world analysis' };
+  openSounding({ title, load, note, meta, onClose: () => { if (selected === at) { selected = null; draw(); } } });
 }
 function showSounding(at) {
   // (a replay keeps the hour's analysis and fields, not the columns a sounding is drawn from; the live world's

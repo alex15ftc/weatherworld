@@ -4,6 +4,8 @@
 // points, the model pages' points), so they all look and read the same. On a screen too small for one view the
 // parts stack and scroll.
 import { drawSounding, drawHodograph } from '../sounding.js';
+import { EXPORT_FORMATS, exportSounding } from '../forecast/soundingExport.js';
+import { loadCalendar, dateText } from '../pageCalendar.js';
 
 // --- Clean data: what reaches the drawing is a tidy column.
 // Levels with no number are dropped, pressure falls strictly upward (a repeated or out-of-order level goes), the
@@ -84,6 +86,13 @@ const STYLE = `
   .snd-box > header .snd-actions { display: flex; align-items: center; gap: 10px; }
   .snd-box button { appearance: none; min-height: 44px; padding: 0 18px; background: #111a2b; color: var(--frost); border: 1px solid var(--edge); border-radius: 10px; font: 600 14.5px "Public Sans", system-ui, sans-serif; cursor: pointer; }
   .snd-box button:hover { border-color: var(--frost); }
+  .snd-box button:disabled { opacity: .45; cursor: default; }
+  .snd-export { position: relative; }
+  .snd-export > div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; display: flex; flex-direction: column; gap: 4px; min-width: 240px; padding: 6px; background: #111a2b; border: 1px solid var(--edge); border-radius: 14px; box-shadow: 0 14px 30px rgba(0,0,0,.45); }
+  .snd-export > div[hidden] { display: none; }
+  .snd-export > div button { text-align: left; background: transparent; border-color: transparent; font-weight: 500; }
+  .snd-export > div button:hover { background: #16233a; border-color: transparent; }
+  .snd-export > div small { color: var(--muted); font-size: 12.5px; padding: 4px 10px 2px; line-height: 1.4; }
   .snd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(360px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; }
   .snd-skew { height: 100%; min-height: 0; aspect-ratio: 640 / 660; max-width: 58vw; border-radius: 12px; overflow: hidden; border: 1px solid var(--edge); background: #05080d; }
   .snd-skew canvas, .snd-hodo canvas { display: block; width: 100%; height: 100%; }
@@ -130,16 +139,43 @@ function fit(canvas, draw) {
 
 // Opens the view with a title, shows `load()`'s sounding in it when that arrives (a note says what failed if it
 // does not). note(sounding): the line under the title. onClose: called once when it closes.
-export async function openSounding({ title, load, note = () => '', onClose = null }) {
+// The world date of an hour as the website writes it ({ date: "11/30/26", day: 5 }), for the exported files.
+const worldDateOf = hour => { const text = dateText(hour); if (!text) return null; const [date, , day] = text.split(' '); return { date, day: Number(day) }; };
+
+// Downloads a file made in the page.
+function download({ text, type, fileName }) {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` })), a = document.createElement('a');
+  a.href = url; a.download = fileName; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// The Export menu: the sounding as a spreadsheet, SHARPpy text or the High Risk file (js/forecast/soundingExport.js).
+function wireExport(box, sounding, meta) {
+  const holder = box.querySelector('.snd-export'), toggle = holder.querySelector('button'), menu = holder.querySelector('div');
+  menu.innerHTML = EXPORT_FORMATS.map(f => `<button type="button" role="menuitem" data-format="${f.key}">${f.label}</button>`).join('') + '<small>Simulated weather from the High Risk game, not a real observation.</small>';
+  const show = open => { menu.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); };
+  toggle.disabled = false;
+  toggle.addEventListener('click', event => { event.stopPropagation(); show(menu.hidden); });
+  box.addEventListener('click', event => { if (!holder.contains(event.target)) show(false); });
+  menu.addEventListener('click', async event => {
+    const format = event.target.closest('button')?.dataset.format; if (!format) return;
+    show(false);
+    await loadCalendar();
+    download(exportSounding(sounding, format, meta, worldDateOf));
+  });
+}
+
+// meta: what the exported files say about where the sounding is ({ xMi, yMi, site, source }).
+export async function openSounding({ title, load, note = () => '', onClose = null, meta = {} }) {
   closeSounding();
   if (!document.getElementById('sndStyle')) { const style = document.createElement('style'); style.id = 'sndStyle'; style.textContent = STYLE; document.head.append(style); }
   const mine = over = document.createElement('div');
   closing = onClose;
   over.className = 'snd-over';
-  over.innerHTML = `<div class="snd-box" role="dialog" aria-modal="true" aria-labelledby="sndTitle"><header><div><strong id="sndTitle"></strong><small>Loading…</small></div><div class="snd-actions"><span class="snd-hz"></span><button type="button">Close</button></div></header>
+  over.innerHTML = `<div class="snd-box" role="dialog" aria-modal="true" aria-labelledby="sndTitle"><header><div><strong id="sndTitle"></strong><small>Loading…</small></div><div class="snd-actions"><span class="snd-hz"></span><span class="snd-export"><button type="button" aria-haspopup="true" aria-expanded="false" disabled>Export ▾</button><div role="menu" hidden></div></span><button type="button" class="snd-close">Close</button></div></header>
     <div class="snd-body"><div class="snd-skew"><canvas aria-label="Skew-T diagram"></canvas></div><div class="snd-side"><div class="snd-hodo"><canvas aria-label="Hodograph"></canvas></div><div class="snd-keys"></div><div class="snd-tables"></div></div></div></div>`;
   over.querySelector('strong').textContent = title;
-  const close = over.querySelector('header button');
+  const close = over.querySelector('header .snd-close');
   close.addEventListener('click', closeSounding);
   over.addEventListener('click', event => { if (event.target === mine) closeSounding(); });
   const onKey = event => { if (event.key === 'Escape' && over === mine) closeSounding(); if (over !== mine) removeEventListener('keydown', onKey); };
@@ -157,5 +193,6 @@ export async function openSounding({ title, load, note = () => '', onClose = nul
     mine.querySelector('.snd-hz').innerHTML = hazardLine(sounding);
     mine.querySelector('.snd-keys').innerHTML = keyNumbers(sounding);
     mine.querySelector('.snd-tables').innerHTML = soundingTables(sounding);
+    wireExport(mine, sounding, { ...meta, title, note: note(sounding) });
   } catch { if (over === mine) mine.querySelector('header small').textContent = 'No sounding is kept for this point and time.'; }
 }

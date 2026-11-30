@@ -719,6 +719,7 @@ canvas.addEventListener('pointerup', event => {
   if (looping) $('framePlay').click();
   openSounding({
     title: `${Math.round(here.fx * miles)} mi east, ${Math.round(here.fy * miles)} mi south on the game map`,
+    meta: { xMi: here.fx * miles, yMi: here.fy * miles, source: 'long range (7-day) model' },
     load: () => getJson(`${MODEL_API}/sounding?init=${data.run.initHourUtc}&hour=${data.run.forecastHour}&row=${row}&column=${column}`),
     note: s => `${round(s.context?.surface?.temperatureF)}°F / ${round(s.context?.surface?.dewpointF)}°F at the ground · long range model, day ${Math.floor(s.forecastHour / 24) + 1}, forecast hour ${s.forecastHour} · no storms in the run, and less sure with each day`
   });
