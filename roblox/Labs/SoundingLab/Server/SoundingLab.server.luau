@@ -38,6 +38,25 @@ if not importRemote then
 end
 
 local folder = workspace:WaitForChild("TornadoWindfield")
+
+-- (2026-11-30, the owner) In the Lab place there is no player character and no spawn: the camera only ever
+-- watches the tornado, from the storm lab's observer camera (Windfield.client: Observer on, held on by
+-- ObserverLocked; F still flies it free). Characters are off before anyone joins (a solo server's player joins
+-- after this runs).
+do
+	local placesModule = ReplicatedStorage:WaitForChild("Shared"):FindFirstChild("Places")
+	local ok, Places = pcall(require, placesModule :: any)
+	if ok and Places and Places.here() == "lab" then
+		game:GetService("Players").CharacterAutoLoads = false
+		for _, d in workspace:GetDescendants() do
+			if d:IsA("SpawnLocation") then
+				d:Destroy()
+			end
+		end
+		folder:SetAttribute("Observer", true)
+		folder:SetAttribute("ObserverLocked", true)
+	end
+end
 local hook = folder:WaitForChild("PlanFromSounding", 30) :: BindableFunction?
 if not hook then
 	warn("[SoundingLab] Workspace.TornadoWindfield.PlanFromSounding not found: is Windfield.server running?")

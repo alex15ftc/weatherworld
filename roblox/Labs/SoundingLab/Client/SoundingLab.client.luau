@@ -28,6 +28,7 @@
 ]]
 
 local AssetService = game:GetService("AssetService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -357,12 +358,19 @@ local closeButton = button(panel, "✕", 1190, 8, 38, 34)
 local values: { [string]: number } = table.clone(Controls.DEFAULT)
 local rows: { { number } } = {}
 local result: any = nil
-local source = "controls" -- "controls", "edited" (hand-edited levels), "pasted"
+local source = "controls" -- "controls", "edited" (hand-edited levels), "pasted", "storm" (the storm lab's own)
+local stormNote = "" -- what the storm lab's sounding is (source "storm")
+local touched = false -- the player has changed the sounding since one was last applied to the panel
+-- (a sounding not built by the controls: imported, or the storm lab's; the sliders show its closest fit)
+local function given(): boolean
+	return source == "pasted" or source == "storm"
+end
 local efChoice = "Auto"
 local EF_CHOICES = { "Auto", "EF0", "EF1", "EF2", "EF3", "EF4", "EF5", "Random" }
 local dirty = false -- redraw wanted
 local rebuild = false -- rows to be rebuilt from the controls first
 local setControl: (key: string, x: number, fromUser: boolean) -> ()
+local awaitingOwn = false -- this player sent the sounding on screen to the storm lab (its storms are planned in it)
 
 -- ─── the controls column ─────────────────────────────────────────────────────
 local ctrlScroll = make("ScrollingFrame", {
@@ -1114,7 +1122,8 @@ local function refresh()
 	drawHodo()
 	updateReadout()
 	sourceNote = if source == "pasted"
-		then "<b>Imported sounding.</b> Moving a control goes back to the controls' profile."
+		then "<b>Imported sounding.</b> The sliders show the closest the controls come to it; moving one rebuilds the profile from them."
+		elseif source == "storm" then stormNote
 		elseif source == "edited" then "<b>Hand-edited levels.</b> Moving a control rebuilds the profile from the controls."
 		else ""
 	updateSpawnNote()
@@ -1133,6 +1142,7 @@ setControl = function(key: string, x: number, fromUser: boolean)
 	if fromUser then
 		rebuild = true
 		dirty = true
+		touched = true
 	end
 end
 
@@ -1170,7 +1180,7 @@ local function applyDrag(pos: Vector2)
 	local col = if d.kind == "T" then 2 else 3
 	local p0 = d.base[d.index][1]
 	local target = Diagram.temperature(x, p0, SKEW_W, SKEW_H)
-	if d.index == 1 and source ~= "pasted" then
+	if d.index == 1 and not given() then
 		-- the surface dots are the surface controls
 		setControl(if col == 2 then "t0" else "td0", target, true)
 		return
@@ -1188,7 +1198,8 @@ local function applyDrag(pos: Vector2)
 		end
 	end
 	rows = Analysis.sanitize(new)
-	if source ~= "pasted" then
+	touched = true
+	if not given() then
 		source = "edited"
 	end
 	dirty = true
@@ -1226,6 +1237,7 @@ resetButton.MouseButton1Click:Connect(function()
 	values = table.clone(Controls.DEFAULT)
 	showAllControls()
 	rebuild, dirty = true, true
+	touched = true
 	serverNote = ""
 end)
 
@@ -1250,12 +1262,16 @@ spawnButton.MouseButton1Click:Connect(function()
 	end
 	serverNote = "Sending the sounding to the storm lab..."
 	showStatus()
+	awaitingOwn = true
+	touched = false
 	spawnRemote:FireServer(rows, ef)
 end)
 
 randomButton.MouseButton1Click:Connect(function()
 	serverNote = "Asking the storm lab to go back to its own random soundings..."
 	showStatus()
+	awaitingOwn = false
+	touched = false
 	spawnRemote:FireServer(nil, -1)
 end)
 
@@ -1282,6 +1298,10 @@ local function loadText(text: string, from: string?): boolean
 	rows = Analysis.sanitize(parsed)
 	source = "pasted"
 	rebuild = false
+	-- (2026-11-30) the sliders where this sounding is: their closest fit (Controls.fit)
+	values = Controls.fit(rows)
+	showAllControls()
+	touched = true
 	serverNote = if from then from .. " " .. msg else msg
 	dirty = true
 	return true
@@ -1365,10 +1385,63 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	end
 end)
 
+-- ─── the storm's own sounding ────────────────────────────────────────────────
+-- (2026-11-30, the owner) The storm lab publishes the sounding each storm it plans runs in (Windfield.server:
+-- PlannedSounding, PlannedFrom "lab" / "random", PlannedEF), whether it is a player's, a random one or one made for
+-- an EF rating. The panel shows it, with the sliders at its closest fit, so what is on screen is what the storm is
+-- in. A player's own sounding just sent is already on screen and is left as it is; and while a player has changed
+-- the panel since (unsent), their edits are kept and a note says the storm has moved on.
+local stormFolder = workspace:WaitForChild("TornadoWindfield", 30)
+local function showPlanned()
+	if not stormFolder then
+		return
+	end
+	local text = stormFolder:GetAttribute("PlannedSounding")
+	if type(text) ~= "string" or text == "" then
+		return
+	end
+	local from = stormFolder:GetAttribute("PlannedFrom")
+	local ef = stormFolder:GetAttribute("PlannedEF")
+	-- (the sounding this player sent, still on screen: the storm lab keeps planning in it for each new storm)
+	if from == "lab" and awaitingOwn and not touched then
+		return
+	end
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, text)
+	if not ok or type(data) ~= "table" or #data < 8 then
+		return
+	end
+	local what = if from == "lab" then "a Sounding Lab sounding" else "the storm lab's random sounding"
+	local efText = if type(ef) == "number" then string.format("EF%d", ef) else "tornadic"
+	if touched then
+		serverNote = string.format(
+			"The storm now running is in %s (an %s). Your changes here are kept; press Use random to follow the storm lab's soundings.",
+			what,
+			efText
+		)
+		showStatus()
+		return
+	end
+	rows = Analysis.sanitize(data)
+	source = "storm"
+	rebuild = false
+	values = Controls.fit(rows)
+	showAllControls()
+	stormNote = string.format(
+		"<b>The storm's sounding</b>: %s, planned as an %s. The sliders show the closest the controls come to it; moving one rebuilds the profile from them.",
+		what,
+		efText
+	)
+	dirty = true
+end
+if stormFolder then
+	stormFolder:GetAttributeChangedSignal("PlannedSounding"):Connect(showPlanned)
+end
+
 -- start from the controls' defaults; in the Lab place the lab is the point, so it starts open
 showAllControls()
 rebuild = true
 refresh()
+showPlanned() -- (the storm already running, if there is one)
 if Places and Places.here() == "lab" then
 	setOpen(true)
 end

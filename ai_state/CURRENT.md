@@ -31,6 +31,13 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   per 10 min), `POST /api/sounding/share` (the website's Export menu "Send to the game") and `GET /api/game/v1/
   sounding?code=` (the lab's server, weather_feed_key). Checked: `tests/share-codes.mjs`, `tests/sounding-export.mjs`,
   Luau compiled. Not yet seen in Studio; no selene run (no selene in the cloud workspace).
+- The High Risk Community's experience (2026-11-30, owner's request): the same three places are also published to
+  universe 10780098182: "High Risk" 123995246687028 (hub), "Open World" 137354483236758 (Sandbox), "Storm Lab"
+  73495838038059 (Lab). `Shared/Places.luau` keeps both experiences' ids and takes the set of the one it runs in
+  (game.GameId). The Lab has no character and no spawn (SoundingLab.server: CharacterAutoLoads off, ObserverLocked
+  keeps the storm lab's tornado camera on); the Sounding Lab panel shows the sounding each storm runs in (the storm
+  lab publishes PlannedSounding) with its sliders at the closest fit (`Controls.fit`). Published by downloading each
+  place, updating its scripts from Rojo builds of both repos (lune), and uploading.
 - The Lab place's storm lab (2026-11-30): the Lab (123709072243125) also runs the tornado-windfield storm lab
   (that repo's `soundinglab.project.json`). Its assets are not in either Rojo project: ServerStorage.StructureMeshes and
   PropMeshes, ReplicatedStorage.StructureRigs (buildings, trees, cars, power) were loaded into the place in edit mode
