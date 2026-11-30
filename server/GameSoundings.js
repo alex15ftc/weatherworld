@@ -15,7 +15,9 @@
 //     tdTopP, parcel: [[p, T C], ...] (the mixed-layer parcel), muParcel,
 //     key: { mlcape, mlcin, sbcape, mucape, lclM, lfcM, elM, srh01, srh03, shear01, shear03, shear06, stp, scp, vtp,
 //            lapse03, lapse75, pwIn, freezingM },
-//     motion: { right: [u, v], left: [u, v], mean: [u, v] } in kt, hazard, surface: { temperatureF, dewpointF } }
+//     motion: { right: [u, v], left: [u, v], mean: [u, v] } in kt, hazard, surface: { temperatureF, dewpointF },
+//     wetBulb: [[p, Tw C]], lfcP, elP (the mixed-layer parcel's, for the CAPE and CIN shading), hodo: [[z m AGL, u, v kt]]
+//     every 250 m to 12 km, parcels: { sb, ml, mu: [cape, cin, lcl m, LI, lfc m, el m] }, more: the website's table's rest }
 import { cleanSounding, finite } from '../js/forecast/soundingClean.js';
 
 export const SOUNDING_ID = /^sounding\.(upper)\.([A-Za-z0-9_-]+)(?:\.r(-?\d+(?:\.\d+)?))?$|^sounding\.(short)\.(-?\d+(?:\.\d+)?)\.f(\d+(?:\.\d+)?)\.(\d+)\.(\d+)$/;
@@ -44,11 +46,40 @@ export function gameSounding(raw, { id, title, source }) {
       lapse03: r(p.lapseRate03km, 1), lapse75: r(p.lapseRate700500, 1), pwIn: r(p.precipWater, 2),
       freezingM: finite(p.freezingM) ? r(p.freezingM - ground) : null
     },
+    // the website's extras (js/sounding.js drawSounding / drawHodograph, soundingPanel soundingTables)
+    wetBulb: s.profile.filter(l => !(l.p < (s.tdTopP ?? 0))).map(l => [r(l.p, 1), r(Math.min(l.t, Math.max(l.td, wetBulbApprox(l.t, l.rh))), 1)]),
+    lfcP: r(pressureAtHeight(s.profile, p.lfcM), 1), elP: r(pressureAtHeight(s.profile, p.elM), 1),
+    hodo: hodographPoints(s.profile),
+    parcels: Object.fromEntries([['sb', p.parcels?.surface], ['ml', p.parcels?.mixedLayer], ['mu', p.parcels?.mostUnstable]].map(([k, q]) => [k, q ? [r(q.cape), r(q.cin), r(q.lclAglM), r(q.liftedIndex, 1), r(q.lfcAglM), r(q.elAglM)] : null])),
+    more: {
+      shear08: r(s.display?.shear08), srw46: r(s.display?.srw46), criticalAngle: r(p.criticalAngle), cape03: r(p.cape03 ?? s.display?.cape03), dcape: r(p.dcape),
+      lapse36: r(s.display?.lapse36, 1), wetBulbZeroM: r(s.display?.wetBulbZeroAglM), ship: r(s.display?.ship, 1), windDamage: r(s.display?.windDamage, 1)
+    },
     // (the storm motions the website shows: the engine's own when the sounding carries them, soundingPanel soundingTables)
     motion: { right: uv(s.engineMotion?.right ?? p.stormMotion?.right), left: uv(s.engineMotion?.left ?? p.stormMotion?.left), mean: uv(s.engineMotion?.ordinary ?? p.meanWind) },
     hazard: s.display?.hazardType ?? 'NONE',
     surface: s.context?.surface ? { temperatureF: r(s.context.surface.temperatureF, 0), dewpointF: r(s.context.surface.dewpointF, 0) } : null
   };
+}
+
+// js/sounding.js's own helpers (not exported there): the wet-bulb estimate the website draws, the pressure at a height
+// (MSL), and the wind every 250 m above the ground to 12 km (kt) for the hodograph.
+function wetBulbApprox(t, rh) { return t * Math.atan(0.151977 * Math.sqrt(rh + 8.313659)) + Math.atan(t + rh) - Math.atan(rh - 1.676331) + 0.00391838 * Math.pow(rh, 1.5) * Math.atan(0.023101 * rh) - 4.686035; }
+function pressureAtHeight(rows, z) {
+  if (!finite(z)) return null;
+  for (let i = 0; i < rows.length - 1; i++) { const a = rows[i], b = rows[i + 1]; if (z >= a.heightM && z <= b.heightM) { const f = (z - a.heightM) / (b.heightM - a.heightM); return Math.exp(Math.log(a.p) + (Math.log(b.p) - Math.log(a.p)) * f); } }
+  return null;
+}
+function hodographPoints(rows) {
+  if (!rows.length || !rows.every(l => finite(l.u) && finite(l.v))) return [];
+  const ground = rows[0].heightM, top = Math.min(12000, rows.at(-1).heightM - ground), out = [];
+  for (let z = 0; z <= top + 1; z += 250) {
+    const target = ground + z;
+    let u = rows.at(-1).u, v = rows.at(-1).v;
+    for (let i = 0; i < rows.length - 1; i++) { const a = rows[i], b = rows[i + 1]; if (target >= a.heightM && target <= b.heightM) { const f = (target - a.heightM) / (b.heightM - a.heightM); u = a.u + (b.u - a.u) * f; v = a.v + (b.v - a.v) * f; break; } }
+    out.push([z, r(u, 1), r(v, 1)]);
+  }
+  return out;
 }
 
 // The nearest bigger town's name for a site (the mesoanalysis page's siteName): towns in map miles.

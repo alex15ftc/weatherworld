@@ -35,6 +35,13 @@ local COLOURS = {
 	dew = Color3.fromRGB(60, 200, 90),
 	parcel = Color3.fromRGB(251, 191, 36), -- the most unstable parcel (amber, as the website's)
 	parcelMl = Color3.fromRGB(241, 245, 249), -- the mixed-layer parcel (white)
+	wetBulb = Color3.fromRGB(34, 211, 238),
+	cape = Color3.fromRGB(239, 68, 68),
+	cin = Color3.fromRGB(59, 130, 246),
+	mean = Color3.fromRGB(196, 181, 253),
+	lmMark = Color3.fromRGB(148, 163, 184),
+	ring = Color3.fromRGB(27, 38, 52),
+	ring20 = Color3.fromRGB(42, 56, 74),
 	h03 = Color3.fromRGB(235, 70, 60),
 	h36 = Color3.fromRGB(70, 200, 90),
 	h69 = Color3.fromRGB(230, 210, 70),
@@ -105,6 +112,60 @@ local function polyline(parent: Instance, pts: { { number } }, w: number, h: num
 			segment(parent, pts[i - 1][1], pts[i - 1][2], pts[i][1], pts[i][2], w, h, colour, thick, transparency, z)
 		end
 	end
+end
+
+-- A filled polygon as horizontal strips every `step` px (even-odd), for the CAPE and CIN areas and the inflow.
+local function fillPolygon(parent: Instance, pts: { { number } }, w: number, h: number, colour: Color3, transparency: number, step: number?)
+	local dy = step or 2
+	local top, bottom = math.huge, -math.huge
+	for _, q in pts do
+		top, bottom = math.min(top, q[2]), math.max(bottom, q[2])
+	end
+	top, bottom = math.max(0, top), math.min(h, bottom)
+	local y = math.floor(top / dy) * dy + dy / 2
+	while y < bottom do
+		local xs = {}
+		for i = 1, #pts do
+			local a, b = pts[i], pts[i % #pts + 1]
+			if (a[2] <= y and b[2] > y) or (b[2] <= y and a[2] > y) then
+				table.insert(xs, a[1] + (y - a[2]) / (b[2] - a[2]) * (b[1] - a[1]))
+			end
+		end
+		table.sort(xs)
+		for k = 1, #xs - 1, 2 do
+			local x1, x2 = math.max(0, xs[k]), math.min(w, xs[k + 1])
+			if x2 - x1 >= 0.5 then
+				local f = Instance.new("Frame")
+				f.Position = UDim2.fromOffset(x1, y - dy / 2)
+				f.Size = UDim2.fromOffset(x2 - x1, dy)
+				f.BackgroundColor3 = colour
+				f.BackgroundTransparency = transparency
+				f.BorderSizePixel = 0
+				f.ZIndex = 1
+				f.Parent = parent
+			end
+		end
+		y += dy
+	end
+end
+
+local function smallLabel(parent: Instance, text: string, x: number, y: number, colour: Color3, props: { [string]: any }?): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.AutomaticSize = Enum.AutomaticSize.X
+	l.Size = UDim2.fromOffset(0, 14)
+	l.Position = UDim2.fromOffset(x, y)
+	l.Font = Ui.FONT_MEDIUM
+	l.TextSize = 11
+	l.TextColor3 = colour
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.Text = text
+	l.ZIndex = 6
+	for k, v in props or {} do
+		(l :: any)[k] = v
+	end
+	l.Parent = parent
+	return l
 end
 
 local function axisLabel(parent: Instance, text: string, x: number, y: number, align: Enum.TextXAlignment)
@@ -266,6 +327,42 @@ local function drawSkewT(holder: Frame, s: any, size: number)
 		end
 		return out
 	end
+	-- the mixed-layer parcel's CAPE (red) and CIN (blue) between it and the temperature, as the website shades them
+	local parcelAt: { [number]: number } = {}
+	for _, q in s.parcel or {} do
+		if type(q[2]) == "number" then
+			parcelAt[math.round(q[1] * 10)] = q[2]
+		end
+	end
+	local lfcP, elP = s.lfcP, s.elP
+	if type(lfcP) == "number" then
+		local ls = s.levels
+		for i = 1, #ls - 1 do
+			local e1, e2 = ls[i], ls[i + 1]
+			local q1, q2 = parcelAt[math.round(e1[1] * 10)], parcelAt[math.round(e2[1] * 10)]
+			if q1 and q2 then
+				local mid = math.sqrt(e1[1] * e2[1])
+				local positive = (q1 - e1[3] + q2 - e2[3]) > 0
+				local shown = if positive then mid <= lfcP + 1 and (type(elP) ~= "number" or mid >= elP - 1) else mid > lfcP
+				if shown then
+					local ax, ay = SkewT.point(e1[3], e1[1], W, H)
+					local bx, by = SkewT.point(q1, e1[1], W, H)
+					local cx, cy = SkewT.point(q2, e2[1], W, H)
+					local dx, dy = SkewT.point(e2[3], e2[1], W, H)
+					fillPolygon(plot, { { ax, ay }, { bx, by }, { cx, cy }, { dx, dy } }, W, H, if positive then COLOURS.cape else COLOURS.cin, if positive then 0.74 else 0.8, 2)
+				end
+			end
+		end
+	end
+	-- the wet-bulb temperature (thin cyan), up to where the dew point stops
+	polyline(plot, trace(s.wetBulb), W, H, COLOURS.wetBulb, 1.2, 0, 3)
+	-- the legend
+	local at = 70
+	for _, item in { { "T", COLOURS.temp }, { "Td", COLOURS.dew }, { "Tw", COLOURS.wetBulb }, { "parcel", COLOURS.parcelMl } } do
+		local l = smallLabel(plot, item[1], at, 4, item[2])
+		at += math.max(14, #item[1] * 7) + 10
+		l.ZIndex = 7
+	end
 	if (s.key.mucape or 0) > (s.key.mlcape or 0) + 100 then
 		polyline(plot, trace(s.muParcel), W, H, COLOURS.parcel, 1.5, 0.1, 3, true)
 	end
@@ -313,81 +410,160 @@ local function drawSkewT(holder: Frame, s: any, size: number)
 	end
 end
 
+-- The hodograph as the website draws it (js/sounding.js drawHodograph): zoomed to the wind and the storm motions
+-- (never closer than a 70 kt span), rings every 10 kt about calm, the 0-1 km inflow to the right mover, the wind
+-- coloured by height to 12 km with a dot each kilometre, and RM, LM and MW marked; the legend under it.
+local HODO_BANDS = {
+	{ 0, 3000, COLOURS.h03, "0-3 km" },
+	{ 3000, 6000, COLOURS.h36, "3-6" },
+	{ 6000, 9000, COLOURS.h69, "6-9" },
+	{ 9000, 12000, COLOURS.h912, "9-12" },
+}
 local function drawHodograph(holder: Frame, s: any, size: number)
 	local S = size
 	local plot = plotBox(holder, size, 1)
-	-- the range: the wind up to 10 km, in steps of 20 kt
-	local maxKt = 40
-	local pts: { { number } } = {}
-	for _, l in s.levels or {} do
-		if l[2] <= 10000 and type(l[6]) == "number" then
-			maxKt = math.max(maxKt, l[6] * 1.1)
+	local pts = s.hodo or {}
+	local m = s.motion or {}
+	local function uv(v: any): { number }?
+		return if type(v) == "table" and type(v[1]) == "number" then v else nil
+	end
+	local rm, lm, mw = uv(m.right), uv(m.left), uv(m.mean)
+	local uLow, uHigh, vLow, vHigh = math.huge, -math.huge, math.huge, -math.huge
+	local function take(u: number, v: number)
+		uLow, uHigh, vLow, vHigh = math.min(uLow, u), math.max(uHigh, u), math.min(vLow, v), math.max(vHigh, v)
+	end
+	for _, q in pts do
+		take(q[2], q[3])
+	end
+	for _, q in { rm, lm, mw } do
+		if q then
+			take(q[1], q[2])
 		end
 	end
-	local range = math.ceil(maxKt / 20) * 20
-	local k = (S / 2 - 6) / range
-	local function xy(u: number, v: number): (number, number)
-		return S / 2 + u * k, S / 2 - v * k
+	if uLow == math.huge then
+		take(0, 0)
 	end
-	segment(plot, 0, S / 2, S, S / 2, S, S, COLOURS.iso, 1, 0.1, 1)
-	segment(plot, S / 2, 0, S / 2, S, S, S, COLOURS.iso, 1, 0.1, 1)
-	local step = if range > 80 then 40 else 20
-	for ring = step, range, step do
-		local circle = {}
-		for a = 0, 360, 10 do
-			local x, y = xy(ring * math.cos(math.rad(a)), ring * math.sin(math.rad(a)))
-			table.insert(circle, { x, y })
-		end
-		polyline(plot, circle, S, S, COLOURS.iso, 1, 0.15, 1)
-		local lx, ly = xy(ring * 0.7071, -ring * 0.7071)
-		axisLabel(plot, tostring(ring), lx + 2, ly + 6, Enum.TextXAlignment.Left)
+	local margin = 14
+	uLow, uHigh, vLow, vHigh = uLow - margin, uHigh + margin, vLow - margin, vHigh + margin
+	local inset = 8
+	local scale = math.min((S - 2 * inset) / math.max(70, uHigh - uLow), (S - 2 * inset) / math.max(70, vHigh - vLow))
+	local function X(u: number): number
+		return S / 2 + (u - (uLow + uHigh) / 2) * scale
 	end
-	axisLabel(plot, "kt", 6, 10, Enum.TextXAlignment.Left)
-	-- the wind, 0-10 km, coloured by height
-	local prev: { number }? = nil
-	for _, l in s.levels or {} do
-		if l[2] > 10000 then
-			break
-		end
-		if type(l[5]) == "number" and type(l[6]) == "number" then
-			local r = math.rad(l[5])
-			local x, y = xy(-l[6] * math.sin(r), -l[6] * math.cos(r))
-			if prev then
-				segment(plot, prev[1], prev[2], x, y, S, S, heightColour(l[2]), 3, 0, 4)
+	local function Y(v: number): number
+		return S / 2 - (v - (vLow + vHigh) / 2) * scale
+	end
+	-- rings about calm (only those that cross the view), every 20 kt labelled toward the middle
+	local cu, cv = (uLow + uHigh) / 2, (vLow + vHigh) / 2
+	local toward = math.atan2(cv, cu)
+	local farthest = 0
+	for _, c in { { uLow, vLow }, { uLow, vHigh }, { uHigh, vLow }, { uHigh, vHigh } } do
+		farthest = math.max(farthest, math.sqrt(c[1] ^ 2 + c[2] ^ 2))
+	end
+	local nearest = if uLow <= 0 and uHigh >= 0 and vLow <= 0 and vHigh >= 0 then 0 else math.max(0, math.min(math.abs(uLow), math.abs(uHigh), math.abs(vLow), math.abs(vHigh)) - 1)
+	for speed = 10, 220, 10 do
+		if speed >= nearest - 10 and speed <= farthest + 10 then
+			local circle = {}
+			for a = 0, 360, 8 do
+				table.insert(circle, { X(speed * math.cos(math.rad(a))), Y(speed * math.sin(math.rad(a))) })
 			end
-			prev = { x, y }
-			table.insert(pts, { x, y })
+			polyline(plot, circle, S, S, if speed % 20 == 0 then COLOURS.ring20 else COLOURS.ring, 1, 0, 1)
+			if speed % 20 == 0 then
+				local lx, ly = X(speed * math.cos(toward + 0.5)), Y(speed * math.sin(toward + 0.5))
+				if lx > 8 and lx < S - 8 and ly > 8 and ly < S - 8 then
+					axisLabel(plot, tostring(speed), lx, ly, Enum.TextXAlignment.Center)
+				end
+			end
 		end
 	end
-	-- the storm motions
-	for _, m in { { s.motion and s.motion.right, COLOURS.rm, "RM" }, { s.motion and s.motion.left, COLOURS.lm, "LM" } } do
-		local uv = m[1]
-		if type(uv) == "table" and type(uv[1]) == "number" then
-			local x, y = xy(uv[1], uv[2])
+	segment(plot, X(0), 0, X(0), S, S, S, COLOURS.ring20, 1, 0, 1)
+	segment(plot, 0, Y(0), S, Y(0), S, S, COLOURS.ring20, 1, 0, 1)
+	-- the inflow through the lowest kilometre, relative to the right mover
+	local lowest = {}
+	for _, q in pts do
+		if q[1] <= 1000 then
+			table.insert(lowest, { X(q[2]), Y(q[3]) })
+		end
+	end
+	if rm and #lowest > 1 then
+		local poly = { { X(rm[1]), Y(rm[2]) } }
+		for _, q in lowest do
+			table.insert(poly, q)
+		end
+		fillPolygon(plot, poly, S, S, COLOURS.wetBulb, 0.86, 2)
+		polyline(plot, { lowest[1], { X(rm[1]), Y(rm[2]) }, lowest[#lowest] }, S, S, COLOURS.wetBulb, 1, 0.4, 3)
+	end
+	-- the wind by height
+	for _, band in HODO_BANDS do
+		local part = {}
+		for _, q in pts do
+			if q[1] >= band[1] and q[1] <= band[2] then
+				table.insert(part, { X(q[2]), Y(q[3]) })
+			end
+		end
+		polyline(plot, part, S, S, band[3], 3, 0, 4)
+	end
+	-- a dot each kilometre; the usual ones numbered
+	local named = { [0] = "SFC", [1] = "1", [3] = "3", [6] = "6", [9] = "9", [12] = "12" }
+	for _, q in pts do
+		if q[1] % 1000 == 0 then
+			local km = q[1] // 1000
+			local big = named[km] ~= nil
 			local d = Instance.new("Frame")
 			d.AnchorPoint = Vector2.new(0.5, 0.5)
-			d.Position = UDim2.fromOffset(x, y)
-			d.Size = UDim2.fromOffset(9, 9)
-			d.BackgroundColor3 = m[2]
+			d.Position = UDim2.fromOffset(X(q[2]), Y(q[3]))
+			d.Size = UDim2.fromOffset(if big then 7 else 4, if big then 7 else 4)
+			d.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
 			d.BorderSizePixel = 0
-			d.ZIndex = 6
+			d.ZIndex = 5
 			local c = Instance.new("UICorner")
 			c.CornerRadius = UDim.new(1, 0)
 			c.Parent = d
 			d.Parent = plot
-			local l = Instance.new("TextLabel")
-			l.BackgroundTransparency = 1
-			l.Position = UDim2.fromOffset(x + 7, y - 7)
-			l.Size = UDim2.fromOffset(24, 14)
-			l.Font = Ui.FONT_MONO
-			l.TextSize = 10
-			l.TextColor3 = m[2]
-			l.TextXAlignment = Enum.TextXAlignment.Left
-			l.Text = m[3]
-			l.ZIndex = 6
-			l.Parent = plot
+			if big then
+				smallLabel(plot, named[km], X(q[2]) + 6, Y(q[3]) - 12, Color3.fromRGB(248, 250, 252), { Font = Ui.FONT_BOLD })
+			end
 		end
 	end
+	-- the storm motions
+	local function marker(q: { number }?, label: string, colour: Color3, square: boolean)
+		if not q then
+			return
+		end
+		local x, y = X(q[1]), Y(q[2])
+		local d = Instance.new("Frame")
+		d.AnchorPoint = Vector2.new(0.5, 0.5)
+		d.Position = UDim2.fromOffset(x, y)
+		d.Size = UDim2.fromOffset(12, 12)
+		d.BackgroundTransparency = 1
+		d.ZIndex = 6
+		local st = Instance.new("UIStroke")
+		st.Color = colour
+		st.Thickness = 1.8
+		st.Parent = d
+		if not square then
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(1, 0)
+			c.Parent = d
+			segment(plot, x - 3, y, x + 3, y, S, S, colour, 1.5, 0, 6)
+			segment(plot, x, y - 3, x, y + 3, S, S, colour, 1.5, 0, 6)
+		end
+		d.Parent = plot
+		smallLabel(plot, label, x + 9, y - 7, colour, { Font = Ui.FONT_BOLD, TextSize = 12 })
+	end
+	marker(rm, "RM", Color3.fromRGB(248, 250, 252), false)
+	marker(lm, "LM", COLOURS.lmMark, false)
+	marker(mw, "MW", COLOURS.mean, true)
+	-- the legend under it
+	local at = 0
+	for _, band in HODO_BANDS do
+		smallLabel(holder, band[4], at, S + 6, band[3])
+		at += #band[4] * 7 + 12
+	end
+	smallLabel(holder, `RM {windFrom(rm)}   LM {windFrom(lm)}   MW {windFrom(mw)}`, 0, S + 22, Ui.TEXT2)
+	local key = s.key or {}
+	local more = s.more or {}
+	smallLabel(holder, `Helicity 0-1 km {num(key.srh01)} · 0-3 km {num(key.srh03)} m²/s² · critical angle {num(more.criticalAngle)}° · rings every 10 kt`, 0, S + 38, Ui.MUTED)
 end
 
 -- The key numbers as the website's tiles: what each is, its value, and a word for how much.
@@ -455,25 +631,65 @@ local function keyTiles(parent: Instance, s: any)
 	tile(5, "Tornado", num(key.stp, 1), "STP", words[math.max(1, torAt)], torAt >= 3)
 end
 
+-- The website's tables (soundingPanel soundingTables): the parcels, the wind, the thermodynamics, the composites.
 local function table_(parent: Instance, s: any)
-	local key, m = s.key or {}, s.motion or {}
-	local lines = {
-		string.format("%-14s %6s %6s %6s", "", "MLCAPE", "SBCAPE", "MUCAPE"),
-		string.format("%-14s %6s %6s %6s", "CAPE J/kg", num(key.mlcape), num(key.sbcape), num(key.mucape)),
-		string.format("%-14s %6s   LFC %5s   EL %5s", "Cloud base m", num(key.lclM), num(key.lfcM), num(key.elM)),
-		"",
-		string.format("%-14s %6s %6s %6s", "", "0-1km", "0-3km", "0-6km"),
-		string.format("%-14s %6s %6s %6s", "Shear kt", num(key.shear01), num(key.shear03), num(key.shear06)),
-		string.format("%-14s %6s %6s", "SRH m²/s²", num(key.srh01), num(key.srh03)),
-		`Right mover    {windFrom(m.right)}   Left {windFrom(m.left)}`,
-		`Mean wind      {windFrom(m.mean)}`,
-		"",
-		string.format("STP %s   SCP %s   VTP %s", num(key.stp, 1), num(key.scp, 1), num(key.vtp, 1)),
-		string.format("Lapse 0-3 km %s °C/km   700-500 %s °C/km", num(key.lapse03, 1), num(key.lapse75, 1)),
-		string.format("Precip. water %s in   Freezing %s m", num(key.pwIn, 2), num(key.freezingM)),
+	local key, m, more, parcels = s.key or {}, s.motion or {}, s.more or {}, s.parcels or {}
+	local function height(v: any, cape: any): string
+		return if not (type(cape) == "number" and cape > 0) then "none" else num(v)
+	end
+	local function parcelRow(name: string, q: any): string
+		q = q or {}
+		return string.format("%-14s %6s %7s %6s %5s %6s %6s", name, num(q[1]), cinText(q[2]), num(q[3]), num(q[4], 1), height(q[5], q[1]), height(q[6], q[1]))
+	end
+	local function vtpTerms(): string
+		local cape, lapse = key.cape03 or more.cape03, key.lapse03
+		if type(cape) ~= "number" or type(lapse) ~= "number" then
+			return "—"
+		end
+		return string.format("%.2f × %.2f", math.min(2, math.max(0, cape) / 50), math.max(0, lapse) / 6.5)
+	end
+	local blocks = {
+		{
+			string.format("%-14s %6s %7s %6s %5s %6s %6s", "Parcel", "CAPE", "CIN", "LCL m", "LI", "LFC m", "EL m"),
+			parcelRow("Surface", parcels.sb),
+			parcelRow("Mixed layer", parcels.ml),
+			parcelRow("Most unstable", parcels.mu),
+		},
+		{
+			string.format("%-14s %6s %9s", "Layer", "SRH", "Shear kt"),
+			string.format("%-14s %6s %9s", "0-1 km", num(key.srh01), num(key.shear01)),
+			string.format("%-14s %6s %9s", "0-3 km", num(key.srh03), num(key.shear03)),
+			string.format("%-14s %6s %9s", "0-6 km", "", num(key.shear06)),
+			string.format("%-14s %6s %9s", "0-8 km", "", num(more.shear08)),
+			`Right mover       {windFrom(m.right)}`,
+			`Left mover        {windFrom(m.left)}`,
+			`Mean wind         {windFrom(m.mean)}`,
+			`Storm-rel. 4-6 km {num(more.srw46)} kt`,
+			`Critical angle    {num(more.criticalAngle)}°`,
+		},
+		{
+			`Precip. water     {num(key.pwIn, 2)} in`,
+			`3CAPE             {num(more.cape03)} J/kg`,
+			`DCAPE             {num(more.dcape)} J/kg`,
+			`Lapse 0-3 km      {num(key.lapse03, 1)} °C/km`,
+			`Lapse 3-6 km      {num(more.lapse36, 1)} °C/km`,
+			`Lapse 700-500     {num(key.lapse75, 1)} °C/km`,
+			`Freezing level    {num(key.freezingM)} m`,
+			`Wet-bulb zero     {num(more.wetBulbZeroM)} m`,
+		},
+		{
+			`Supercell (SCP)   {num(key.scp, 1)}`,
+			`Tornado (STP)     {num(key.stp, 1)}`,
+			`Violent (VTP)     {num(key.vtp, 1)}`,
+			`VTP = STP ×       {vtpTerms()}`,
+			`Hail (SHIP)       {num(more.ship, 1)}`,
+			`Wind damage       {num(more.windDamage, 1)}`,
+		},
 	}
-	local l = Ui.text(parent, table.concat(lines, "\n"), { size = 13, mono = true, colour = Ui.TEXT2 })
-	l.TextWrapped = false
+	for _, lines in blocks do
+		local l = Ui.text(parent, table.concat(lines, "\n"), { size = 12, mono = true, colour = Ui.TEXT2 })
+		l.TextWrapped = false
+	end
 end
 
 -- ─── the window ──────────────────────────────────────────────────────────────
@@ -497,7 +713,7 @@ local function build()
 	local s = Instance.new("ScreenGui")
 	s.Name = "Sounding"
 	s.ResetOnSpawn = false
-	s.IgnoreGuiInset = true
+	s.IgnoreGuiInset = false -- (below Roblox's top bar, so its buttons don't cover the title)
 	s.DisplayOrder = 110 -- (over the weather screen: ProductsController's is 100)
 	s.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	local back = Instance.new("TextButton")
@@ -586,10 +802,11 @@ local function render(s: any)
 	local box = (screen :: ScreenGui):FindFirstChild("Box") :: Frame
 	local wide = view.X >= 900
 	local boxW = math.min(view.X - 24, 1120)
-	local boxH = math.min(view.Y - 24, 680)
+	local boxH = math.min(view.Y - 58 - 24, 720) -- (58: Roblox's top bar)
 	box.Size = UDim2.fromOffset(boxW, boxH)
 	local skewSize = if wide then math.clamp(boxH - 110, 260, 560) else math.clamp(boxW - 120, 200, 520)
-	local hodoSize = if wide then math.clamp(boxW - skewSize - 90, 200, 300) else math.clamp(boxW - 40, 200, 320)
+	local sideW = if wide then boxW - 24 - (skewSize + 34 + BARB_COLUMN + 8 + 20) else boxW - 30
+	local hodoSize = math.clamp(sideW - 10, 220, 380)
 
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = if wide then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
@@ -620,7 +837,7 @@ local function render(s: any)
 	local hodo = Instance.new("Frame")
 	hodo.LayoutOrder = Ui.order()
 	hodo.BackgroundTransparency = 1
-	hodo.Size = UDim2.fromOffset(hodoSize, hodoSize)
+	hodo.Size = UDim2.new(1, 0, 0, hodoSize + 56)
 	hodo.Parent = side
 	drawHodograph(hodo, s, hodoSize)
 	keyTiles(side, s)

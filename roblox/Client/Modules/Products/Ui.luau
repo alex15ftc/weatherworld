@@ -521,27 +521,29 @@ end
 
 -- A product's text as issued: fixed-width, on a darker block with a line down its left side.
 function Ui.bulletin(parent: Instance, text: string): Frame
+	-- (2026-11-30: the accent bar was a child sized to the block's whole height inside the block's list layout,
+	-- while the block sized itself to its children: the two grew each other and pushed the text out of sight.
+	-- The bar is gone: the block has a soft edge instead.)
 	local block = Instance.new("Frame")
 	block.LayoutOrder = nextOrder()
 	block.Size = UDim2.new(1, 0, 0, 0)
 	block.AutomaticSize = Enum.AutomaticSize.Y
 	block.BackgroundColor3 = Color3.fromRGB(7, 12, 22)
 	block.BorderSizePixel = 0
+	block.ClipsDescendants = true
 	local blockCorner = Instance.new("UICorner")
 	blockCorner.CornerRadius = Ui.CORNER
 	blockCorner.Parent = block
-	local bar = Instance.new("Frame")
-	bar.Size = UDim2.new(0, 3, 1, 0)
-	bar.BackgroundColor3 = Ui.LINE
-	bar.BorderSizePixel = 0
-	bar.Parent = block
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Ui.EDGE_SOFT
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = block
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 12), UDim.new(0, 8), UDim.new(0, 8), UDim.new(0, 8)
+	pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 12), UDim.new(0, 10), UDim.new(0, 8), UDim.new(0, 8)
 	pad.Parent = block
 	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = block
-	bar.Position = UDim2.fromOffset(-12, -8)
-	bar.Size = UDim2.new(0, 3, 1, 16)
 	Ui.longText(block, text, { size = 13, mono = true })
 	block.Parent = parent
 	return block

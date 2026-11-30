@@ -71,7 +71,10 @@ local C = {
 	mix = Color3.fromRGB(60, 120, 130),
 	temp = Color3.fromRGB(235, 70, 60),
 	dew = Color3.fromRGB(60, 200, 90),
-	parcel = Color3.fromRGB(240, 220, 120),
+	parcel = Color3.fromRGB(241, 245, 249), -- the mixed-layer parcel, white as the website's
+	wet = Color3.fromRGB(34, 211, 238),
+	cape = Color3.fromRGB(239, 68, 68),
+	cin = Color3.fromRGB(59, 130, 246),
 	h03 = Color3.fromRGB(235, 70, 60),
 	h36 = Color3.fromRGB(70, 200, 90),
 	h69 = Color3.fromRGB(230, 210, 70),
@@ -504,12 +507,15 @@ do
 	for _, wv in { 2, 4, 8, 12, 16, 20, 28 } do
 		skewCanvas.line(curve(Diagram.mixingLine(wv), 1), C.mix, 0.5, 1)
 	end
-	for t = -120, 50, 10 do
+	for t = -130, 50, 10 do
 		local x1, y1 = Diagram.point(t, Diagram.P_BOTTOM, W, H)
 		local x2, y2 = Diagram.point(t, Diagram.P_TOP, W, H)
-		skewCanvas.line({ { x1, y1 }, { x2, y2 } }, if t == 0 then C.zero else C.iso, if t == 0 then 0.1 else 0.35, if t == 0 then 2 else 1)
-		if t >= Diagram.T_LEFT and t <= Diagram.T_LEFT + Diagram.T_SPAN then
-			label(panel, tostring(t), SKEW_X + x1 - 12, SKEW_Y + SKEW_H + 2, 24, 14, { TextXAlignment = Enum.TextXAlignment.Center, TextSize = 11 })
+		-- (the 0 and -20 C isotherms picked out, as the website's)
+		local picked = t == 0 or t == -20
+		skewCanvas.line({ { x1, y1 }, { x2, y2 } }, if picked then C.zero else C.iso, if picked then 0.2 else 0.35, if picked then 2 else 1)
+		if t >= -40 and t <= 40 and t % 20 == 0 then
+			local lx = Diagram.point(t, 1000, W, H)
+			label(panel, tostring(t), SKEW_X + lx - 12, SKEW_Y + SKEW_H + 2, 24, 14, { TextXAlignment = Enum.TextXAlignment.Center, TextSize = 11 })
 		end
 	end
 	for _, p in { 1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100 } do
@@ -526,7 +532,108 @@ local dewPool = newPool(skewBox, C.dew, 3, 0, 5)
 local parcelPool = newPool(skewBox, C.parcel, 1.5, 0.15, 4)
 local levelMarks: { [string]: TextLabel } = {}
 for _, key in { "LCL", "LFC", "EL" } do
-	levelMarks[key] = label(skewBox, "— " .. key, SKEW_W - 60, 0, 58, 14, { TextColor3 = C.parcel, TextSize = 11, ZIndex = 6, Visible = false })
+	levelMarks[key] = label(skewBox, "— " .. key, SKEW_W - 104, 0, 58, 14, { TextColor3 = C.parcel, TextSize = 11, ZIndex = 6, Visible = false })
+end
+-- (2026-11-30) The website's other marks (js/sounding.js drawSounding): the mixed-layer parcel's CAPE (red) and CIN
+-- (blue) shaded, the wet-bulb temperature, heights above the ground down the left, wind barbs down the right and the
+-- legend. All pooled: the Skew-T is redrawn on every change.
+local wetPool = newPool(skewBox, C.wet, 1.2, 0, 4)
+local barbPool = newPool(skewBox, C.text, 1.5, 0.1, 6)
+local kmPool = newPool(skewBox, C.temp, 1.5, 0, 6)
+local kmMarks: { TextLabel } = {}
+for i, km in { 1, 3, 6, 9, 12, 15 } do
+	kmMarks[i] = label(skewBox, `{km} km`, 12, 0, 44, 14, { TextColor3 = C.temp, TextSize = 10, ZIndex = 6, Visible = false })
+end
+do
+	local at = 70
+	for _, item in { { "T", C.temp }, { "Td", C.dew }, { "Tw", C.wet }, { "parcel", C.parcel } } do
+		label(skewBox, item[1], at, 4, 40, 14, { TextColor3 = item[2], TextSize = 11, ZIndex = 7 })
+		at += math.max(14, #item[1] * 7) + 10
+	end
+end
+type Strips = { frames: { Frame }, used: number }
+local shade: Strips = { frames = {}, used = 0 }
+local function stripAt(x1: number, x2: number, y: number, dy: number, colour: Color3, transparency: number)
+	shade.used += 1
+	local f = shade.frames[shade.used]
+	if not f then
+		f = make("Frame", { BorderSizePixel = 0, ZIndex = 2 }, skewBox)
+		shade.frames[shade.used] = f
+	end
+	f.Position = UDim2.fromOffset(x1, y - dy / 2)
+	f.Size = UDim2.fromOffset(x2 - x1, dy)
+	f.BackgroundColor3 = colour
+	f.BackgroundTransparency = transparency
+	f.Visible = true
+end
+-- A filled polygon as strips every 2 px (even-odd), clipped to the plot.
+local function fillQuad(pts: { { number } }, colour: Color3, transparency: number)
+	local W, H = SKEW_W, SKEW_H
+	local top, bottom = math.huge, -math.huge
+	for _, q in pts do
+		top, bottom = math.min(top, q[2]), math.max(bottom, q[2])
+	end
+	top, bottom = math.max(0, top), math.min(H, bottom)
+	local y = math.floor(top / 2) * 2 + 1
+	while y < bottom do
+		local xs = {}
+		for i = 1, #pts do
+			local a, b = pts[i], pts[i % #pts + 1]
+			if (a[2] <= y and b[2] > y) or (b[2] <= y and a[2] > y) then
+				table.insert(xs, a[1] + (y - a[2]) / (b[2] - a[2]) * (b[1] - a[1]))
+			end
+		end
+		table.sort(xs)
+		for k = 1, #xs - 1, 2 do
+			local x1, x2 = math.max(0, xs[k]), math.min(W, xs[k + 1])
+			if x2 - x1 >= 0.5 then
+				stripAt(x1, x2, y, 2, colour, transparency)
+			end
+		end
+		y += 2
+	end
+end
+-- A wind barb (from dir, kt) at (x, y), pooled: a pennant 50 kt, a barb 10, a half barb 5.
+local function barbAt(x: number, y: number, dir: number, kt: number)
+	local W, H = SKEW_W, SKEW_H
+	if kt < 2.5 then
+		poolSeg(barbPool, x - 3, y, x + 3, y, W, H)
+		return
+	end
+	local a = math.rad(dir)
+	local ux, uy = math.sin(a), -math.cos(a)
+	local tx, ty = x + ux * 24, y + uy * 24
+	poolSeg(barbPool, x, y, tx, ty, W, H)
+	local fx, fy = uy, -ux
+	local left = math.floor(kt / 5 + 0.5) * 5
+	local at = 0
+	while left >= 50 do
+		local bx, by = tx - ux * at, ty - uy * at
+		poolSeg(barbPool, bx, by, bx + fx * 10, by + fy * 10, W, H)
+		poolSeg(barbPool, bx + fx * 10, by + fy * 10, tx - ux * (at + 6), ty - uy * (at + 6), W, H)
+		at += 8
+		left -= 50
+	end
+	while left >= 10 do
+		local bx, by = tx - ux * at, ty - uy * at
+		poolSeg(barbPool, bx, by, bx + fx * 10 + ux * 3, by + fy * 10 + uy * 3, W, H)
+		at += 4
+		left -= 10
+	end
+	if left >= 5 then
+		at = math.max(at, 4)
+		local bx, by = tx - ux * at, ty - uy * at
+		poolSeg(barbPool, bx, by, bx + fx * 5 + ux * 1.5, by + fy * 5 + uy * 1.5, W, H)
+	end
+end
+-- The website's wet-bulb estimate (js/sounding.js wetBulbApprox) from T and Td (C).
+local function wetBulb(t: number, td: number): number
+	local function es(x: number): number
+		return 6.112 * math.exp(17.67 * x / (x + 243.5))
+	end
+	local rh = math.clamp(100 * es(td) / es(t), 0, 100)
+	local tw = t * math.atan(0.151977 * math.sqrt(rh + 8.313659)) + math.atan(t + rh) - math.atan(rh - 1.676331) + 0.00391838 * rh ^ 1.5 * math.atan(0.023101 * rh) - 4.686035
+	return math.min(t, math.max(td, tw))
 end
 local tempDots: { TextButton } = {}
 local dewDots: { TextButton } = {}
@@ -543,6 +650,7 @@ make("UIStroke", { Color = C.border }, hodoBox)
 local hodoCanvas = newCanvas(hodoBox, HODO_S, HODO_S, C.plot)
 local hodoLabels = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 2 }, hodoBox)
 local hodoPool = newPool(hodoBox, C.h03, 3, 0, 5)
+local inflowPool = newPool(hodoBox, C.wet, 1, 0.4, 4) -- (the 0-1 km inflow to the right mover, as the website's)
 local hodoRange = 40 -- m/s at the box's edge
 local hodoDrawnRange = -1
 
@@ -583,7 +691,7 @@ end
 
 local rmDot = dot(hodoBox, C.rm, 9, 7)
 local lmDot = dot(hodoBox, C.lm, 9, 7)
-local meanDot = dot(hodoBox, C.text, 7, 7)
+local meanDot = dot(hodoBox, Color3.fromRGB(196, 181, 253), 7, 7) -- (the mean wind, the website's MW colour)
 for _, d in { rmDot, lmDot, meanDot } do
 	d.Active = false
 end
@@ -808,7 +916,7 @@ local function drawSkew()
 				return
 			end
 			local p = Analysis.at(result.profile, z)
-			m.Position = UDim2.fromOffset(W - 60, H - Diagram.up(p, H) - 7)
+			m.Position = UDim2.fromOffset(W - 104, H - Diagram.up(p, H) - 7) -- (left of the barbs)
 			m.Visible = true
 		end
 		mark("LCL", result.ml.lcl)
@@ -816,6 +924,66 @@ local function drawSkew()
 		mark("EL", result.ml.el)
 	end
 	poolEnd(parcelPool)
+	-- the website's other marks: wet bulb, CAPE and CIN, heights, barbs
+	poolBegin(wetPool)
+	for i = 2, #rows do
+		local a, b = rows[i - 1], rows[i]
+		local ax, ay = Diagram.point(wetBulb(a[2], a[3]), a[1], W, H)
+		local bx, by = Diagram.point(wetBulb(b[2], b[3]), b[1], W, H)
+		poolSeg(wetPool, ax, ay, bx, by, W, H)
+	end
+	poolEnd(wetPool)
+	shade.used = 0
+	poolBegin(kmPool)
+	for _, m in kmMarks do
+		m.Visible = false
+	end
+	if result then
+		local ml, prof = result.ml, result.profile
+		local path = ml.path
+		if ml.lfc then
+			for k = 2, #path do
+				local z1, z2 = (k - 2) * 200, (k - 1) * 200
+				local _, e1 = Analysis.at(prof, z1)
+				local _, e2 = Analysis.at(prof, z2)
+				local t1, t2 = e1 - Analysis.K0, e2 - Analysis.K0
+				local q1, q2 = path[k - 1], path[k]
+				local positive = (q1[2] - t1 + q2[2] - t2) > 0
+				local mid = (z1 + z2) / 2
+				local shown = if positive then mid >= ml.lfc - 100 and (not ml.el or mid <= ml.el + 100) else mid < ml.lfc
+				if shown then
+					local ax, ay = Diagram.point(t1, q1[1], W, H)
+					local bx, by = Diagram.point(q1[2], q1[1], W, H)
+					local cx, cy = Diagram.point(q2[2], q2[1], W, H)
+					local dx, dy = Diagram.point(t2, q2[1], W, H)
+					fillQuad({ { ax, ay }, { bx, by }, { cx, cy }, { dx, dy } }, if positive then C.cape else C.cin, if positive then 0.74 else 0.8)
+				end
+			end
+		end
+		for i, km in { 1, 3, 6, 9, 12, 15 } do
+			local p = Analysis.at(prof, km * 1000)
+			if km * 1000 <= prof.levels[#prof.levels].z and p >= Diagram.P_TOP then
+				local y = H - Diagram.up(p, H)
+				poolSeg(kmPool, 0, y, 9, y, W, H)
+				kmMarks[i].Position = UDim2.fromOffset(12, y - 7)
+				kmMarks[i].Visible = true
+			end
+		end
+	end
+	for i = shade.used + 1, #shade.frames do
+		shade.frames[i].Visible = false
+	end
+	poolEnd(kmPool)
+	poolBegin(barbPool)
+	for i, r in rows do
+		local p = r[1]
+		local every = math.abs(p / 50 - math.round(p / 50)) < 1e-3 and p >= 150 and rows[1][1] - p >= 20
+		if i == 1 or every then
+			local dir, kt = Analysis.toDirSpeed(r[4], r[5])
+			barbAt(W - 18, H - Diagram.up(p, H), dir, kt)
+		end
+	end
+	poolEnd(barbPool)
 end
 
 local function drawHodo()
@@ -846,6 +1014,17 @@ local function drawHodo()
 			l.Position = UDim2.fromOffset(x + 7, y - 6)
 		end
 	end
+	poolBegin(inflowPool)
+	do
+		local _, _, _, _, u0, v0 = Analysis.at(prof, 0)
+		local _, _, _, _, u1, v1 = Analysis.at(prof, 1000)
+		local ax, ay = hodoXY(u0, v0)
+		local bx, by = hodoXY(result.rm[1], result.rm[2])
+		local cx, cy = hodoXY(u1, v1)
+		poolSeg(inflowPool, ax, ay, bx, by, S, S)
+		poolSeg(inflowPool, bx, by, cx, cy, S, S)
+	end
+	poolEnd(inflowPool)
 	place(rmDot, rmLabel, result.rm)
 	place(lmDot, lmLabel, result.lm)
 	place(meanDot, nil, result.mean)
