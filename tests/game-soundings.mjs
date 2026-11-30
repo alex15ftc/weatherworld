@@ -21,6 +21,7 @@ assert.ok(g.levels.some(l => l[3] === null), 'no dewpoint above the tropopause')
 assert.equal(g.key.mlcape, 2500);
 assert.equal(g.key.freezingM, 4000);
 assert.deepEqual(g.motion.right, [20, 5]);
+assert.deepEqual(gameSounding({ ...raw, engineMotion: { right: { u: 1, v: 2 }, left: { u: 3, v: 4 }, ordinary: { u: 5, v: 6 } } }, { id: 'y' }).motion, { right: [1, 2], left: [3, 4], mean: [5, 6] }, 'the engine\'s storm motions first, as the website');
 assert.equal(g.hazard, 'TOR');
 
 assert.ok(isSoundingId('sounding.upper.ABC'));

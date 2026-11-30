@@ -44,7 +44,8 @@ export function gameSounding(raw, { id, title, source }) {
       lapse03: r(p.lapseRate03km, 1), lapse75: r(p.lapseRate700500, 1), pwIn: r(p.precipWater, 2),
       freezingM: finite(p.freezingM) ? r(p.freezingM - ground) : null
     },
-    motion: { right: uv(p.stormMotion?.right), left: uv(p.stormMotion?.left), mean: uv(p.meanWind) },
+    // (the storm motions the website shows: the engine's own when the sounding carries them, soundingPanel soundingTables)
+    motion: { right: uv(s.engineMotion?.right ?? p.stormMotion?.right), left: uv(s.engineMotion?.left ?? p.stormMotion?.left), mean: uv(s.engineMotion?.ordinary ?? p.meanWind) },
     hazard: s.display?.hazardType ?? 'NONE',
     surface: s.context?.surface ? { temperatureF: r(s.context.surface.temperatureF, 0), dewpointF: r(s.context.surface.dewpointF, 0) } : null
   };

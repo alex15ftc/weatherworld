@@ -14,7 +14,8 @@
 	                  `levels` of {p, heightM, t, td, dir, spd}, null where missing) - also what a share code
 	                  brings back from the engine (server/ShareCodes.js)
 
-	Levels missing a temperature or dew point are dropped; a missing wind is filled in from the levels
+	Levels missing a temperature are dropped; a level missing its dew point keeps the dew point depression of the
+	level below (2026-11-30: they were dropped, which cut the website's soundings off at the tropopause); a missing wind is filled in from the levels
 	either side (in log-pressure).
 
 	Pure Luau: tested with lune.
@@ -146,13 +147,28 @@ function Parse.text(text: string): ({ { number } }?, string)
 	local kept: { Raw } = {}
 	local last = math.huge
 	for _, r in raws do
-		if r.p < last - 0.05 and r.p >= 100 and r.t and r.td then
+		if r.p < last - 0.05 and r.p >= 100 and r.t then
 			table.insert(kept, r)
 			last = r.p
 		end
 	end
 	if #kept < 8 then
-		return nil, string.format("Read %d usable levels as %s data; need at least 8 with temperature and dew point.", #kept, kind)
+		return nil, string.format("Read %d usable levels as %s data; need at least 8 with a temperature.", #kept, kind)
+	end
+	if not kept[1].td then
+		return nil, "The lowest level has no dew point."
+	end
+	-- A level with no dew point (the website leaves it out above the tropopause, where a balloon's humidity reads
+	-- nothing; a real sounding's humidity sensor often quits up there too) keeps the dew point depression of the
+	-- level below it, so the column still reaches its top.
+	local filled = 0
+	for i = 2, #kept do
+		local r = kept[i]
+		if not r.td then
+			local below = kept[i - 1]
+			r.td = (r.t :: number) - ((below.t :: number) - (below.td :: number))
+			filled += 1
+		end
 	end
 	if kept[#kept].p > 300 then
 		return nil, string.format("The data stops at %.0f hPa; it needs to reach 300 hPa or higher.", kept[#kept].p)
@@ -197,7 +213,8 @@ function Parse.text(text: string): ({ { number } }?, string)
 		end
 		table.insert(rows, { r.p, r.t :: number, math.min(r.td :: number, r.t :: number), u :: number, v :: number })
 	end
-	return rows, string.format("Read %d levels (%s), %.0f to %.0f hPa.", #rows, kind, rows[1][1], rows[#rows][1])
+	local note = if filled > 0 then string.format(" %d without a dew point keep the one below's depression.", filled) else ""
+	return rows, string.format("Read %d levels (%s), %.0f to %.0f hPa.%s", #rows, kind, rows[1][1], rows[#rows][1], note)
 end
 
 return Parse

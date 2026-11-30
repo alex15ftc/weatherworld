@@ -2,18 +2,19 @@
 --[[
 	(2026-11-30) Skew-T geometry for the game's sounding view (Client/Modules/Products/SoundingView.luau): where a
 	temperature and pressure fall on the plot, the background lines (dry and moist adiabats, mixing-ratio lines) and
-	clipping a segment to the plot. The same plot as the Sounding Lab's (Labs/SoundingLab/Shared/Diagram.luau, which
-	takes its moist physics from the storm lab's Tornado/Sounding): log-pressure up from P_BOTTOM to P_TOP,
-	temperature T_LEFT..T_LEFT + T_SPAN across the bottom, isotherms leaning 45 degrees on a square plot. Pixels
-	from the plot's top-left; w, h its size. Pure Luau.
+	clipping a segment to the plot. The website's axes (js/sounding.js drawSounding): log-pressure up to P_TOP,
+	T_LEFT..T_LEFT + T_SPAN across the 1000 hPa line, isotherms leaning SKEW C per tenfold fall in pressure; the
+	plot reaches down to P_BOTTOM so a surface above 1000 hPa shows. The Sounding Lab's Diagram.luau draws on the
+	same axes. Pixels from the plot's top-left; w, h its size. Pure Luau.
 ]]
 
 local SkewT = {}
 
 SkewT.P_BOTTOM = 1050
 SkewT.P_TOP = 100
-SkewT.T_LEFT = -40
-SkewT.T_SPAN = 90
+SkewT.T_LEFT = -50 -- C at the left edge on the 1000 hPa line
+SkewT.T_SPAN = 100 -- C across the plot
+SkewT.SKEW = 60 -- C the isotherms lean right per tenfold fall in pressure
 
 local K0 = 273.15
 local RD = 287.04
@@ -42,10 +43,19 @@ function SkewT.up(p: number, h: number): number
 	return h * math.log(SkewT.P_BOTTOM / p) / LOG_SPAN
 end
 
--- (x, y) in pixels for temperature t (C) at pressure p (hPa).
+-- (x, y) in pixels for temperature t (C) at pressure p (hPa): the website's skew (js/sounding.js drawSounding).
 function SkewT.point(t: number, p: number, w: number, h: number): (number, number)
-	local up = SkewT.up(p, h)
-	return (t - SkewT.T_LEFT) / SkewT.T_SPAN * w + up * (w / h), h - up
+	return ((t - SkewT.T_LEFT) + SkewT.SKEW * math.log10(1000 / p)) / SkewT.T_SPAN * w, h - SkewT.up(p, h)
+end
+
+-- The temperature (C) at pixel x on pressure p's line.
+function SkewT.temperature(x: number, p: number, w: number, _h: number): number
+	return x / w * SkewT.T_SPAN + SkewT.T_LEFT - SkewT.SKEW * math.log10(1000 / p)
+end
+
+-- The pressure (hPa) at pixel y.
+function SkewT.pressure(y: number, h: number): number
+	return SkewT.P_BOTTOM / math.exp((h - y) / h * LOG_SPAN)
 end
 
 -- A dry adiabat: {p, T C} from P_BOTTOM up to P_TOP for potential temperature theta (K).

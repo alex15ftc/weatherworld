@@ -33,7 +33,8 @@ local COLOURS = {
 	mix = Color3.fromRGB(60, 120, 130),
 	temp = Color3.fromRGB(235, 70, 60),
 	dew = Color3.fromRGB(60, 200, 90),
-	parcel = Color3.fromRGB(240, 220, 120),
+	parcel = Color3.fromRGB(251, 191, 36), -- the most unstable parcel (amber, as the website's)
+	parcelMl = Color3.fromRGB(241, 245, 249), -- the mixed-layer parcel (white)
 	h03 = Color3.fromRGB(235, 70, 60),
 	h36 = Color3.fromRGB(70, 200, 90),
 	h69 = Color3.fromRGB(230, 210, 70),
@@ -135,11 +136,50 @@ local function plotBox(parent: Instance, size: number, order: number): Frame
 	return box
 end
 
+-- A wind barb at (x, y): the staff points the way the wind comes from; a pennant 50 kt, a barb 10, a half barb 5.
+local function barb(parent: Instance, x: number, y: number, dir: number, kt: number, w: number, h: number)
+	local colour = Ui.TEXT2
+	if kt < 2.5 then
+		segment(parent, x - 3, y, x + 3, y, w, h, colour, 2, 0, 3)
+		return
+	end
+	local a = math.rad(dir)
+	local ux, uy = math.sin(a), -math.cos(a) -- toward where it comes from (screen y down)
+	local len = 26
+	local tx, ty = x + ux * len, y + uy * len
+	segment(parent, x, y, tx, ty, w, h, colour, 1.5, 0, 3)
+	-- feathers on the staff's clockwise side, from the tip in
+	local fx, fy = uy, -ux
+	local left = math.floor(kt / 5 + 0.5) * 5
+	local at = 0
+	while left >= 50 do
+		local bx, by = tx - ux * at, ty - uy * at
+		local cx, cy = tx - ux * (at + 6), ty - uy * (at + 6)
+		segment(parent, bx, by, bx + fx * 11, by + fy * 11, w, h, colour, 1.5, 0, 3)
+		segment(parent, bx + fx * 11, by + fy * 11, cx, cy, w, h, colour, 1.5, 0, 3)
+		at += 8
+		left -= 50
+	end
+	while left >= 10 do
+		local bx, by = tx - ux * at, ty - uy * at
+		segment(parent, bx, by, bx + fx * 11 + ux * 3, by + fy * 11 + uy * 3, w, h, colour, 1.5, 0, 3)
+		at += 4
+		left -= 10
+	end
+	if left >= 5 then
+		at = math.max(at, 4)
+		local bx, by = tx - ux * at, ty - uy * at
+		segment(parent, bx, by, bx + fx * 6 + ux * 1.5, by + fy * 6 + uy * 1.5, w, h, colour, 1.5, 0, 3)
+	end
+end
+
+local BARB_COLUMN = 44 -- px right of the plot for the barbs
+
 local function drawSkewT(holder: Frame, s: any, size: number)
 	local W, H = size, size
 	local plot = plotBox(holder, size, 1)
 	plot.Position = UDim2.fromOffset(34, 0)
-	-- the background
+	-- the background, as the website draws it
 	local function curve(list: { { number } }): { { number } }
 		local out = {}
 		for _, pt in list do
@@ -148,49 +188,40 @@ local function drawSkewT(holder: Frame, s: any, size: number)
 		end
 		return out
 	end
-	for theta = 260, 460, 20 do
-		polyline(plot, curve(SkewT.dryAdiabat(theta, 50)), W, H, COLOURS.dry, 1, 0.55, 1)
+	for theta = 250, 470, 10 do
+		polyline(plot, curve(SkewT.dryAdiabat(theta, 50)), W, H, COLOURS.dry, 1, 0.6, 1)
 	end
-	for t = -12, 32, 6 do
-		polyline(plot, curve(SkewT.moistAdiabat(t, 50)), W, H, COLOURS.moist, 1, 0.55, 1)
+	for t = -20, 36, 4 do
+		polyline(plot, curve(SkewT.moistAdiabat(t, 50)), W, H, COLOURS.moist, 1, 0.6, 1)
 	end
 	for _, wv in { 2, 4, 8, 12, 16, 20 } do
 		polyline(plot, curve(SkewT.mixingLine(wv)), W, H, COLOURS.mix, 1, 0.5, 1, true)
 	end
-	for t = -120, 50, 10 do
+	for t = -130, 50, 10 do
 		local x1, y1 = SkewT.point(t, SkewT.P_BOTTOM, W, H)
 		local x2, y2 = SkewT.point(t, SkewT.P_TOP, W, H)
-		segment(plot, x1, y1, x2, y2, W, H, if t == 0 then COLOURS.zero else COLOURS.iso, if t == 0 then 2 else 1, if t == 0 then 0.1 else 0.2, 1)
-		if t >= SkewT.T_LEFT and t <= SkewT.T_LEFT + SkewT.T_SPAN and t % 20 == 0 then
-			axisLabel(holder, tostring(t), 34 + x1, H + 9, Enum.TextXAlignment.Center)
+		segment(plot, x1, y1, x2, y2, W, H, COLOURS.iso, 1, 0.2, 1)
+		if t >= -40 and t <= 40 and t % 20 == 0 then
+			local lx = SkewT.point(t, 1000, W, H)
+			axisLabel(holder, tostring(t), 34 + lx, H + 9, Enum.TextXAlignment.Center)
 		end
 	end
-	for _, p in { 1000, 850, 700, 500, 300, 200, 100 } do
+	-- the 0 and -20 C isotherms picked out (dashed)
+	for _, t in { 0, -20 } do
+		local pts = {}
+		for k = 0, 24 do
+			local p = SkewT.P_BOTTOM * (SkewT.P_TOP / SkewT.P_BOTTOM) ^ (k / 24)
+			local x, y = SkewT.point(t, p, W, H)
+			table.insert(pts, { x, y })
+		end
+		polyline(plot, pts, W, H, COLOURS.zero, 1.5, 0.15, 2, true)
+	end
+	for _, p in { 1000, 850, 700, 500, 400, 300, 250, 200, 150, 100 } do
 		local y = H - SkewT.up(p, H)
 		segment(plot, 0, y, W, y, W, H, COLOURS.iso, 1, 0.1, 1)
-		axisLabel(holder, tostring(p), 30, y, Enum.TextXAlignment.Right)
+		axisLabel(holder, tostring(p), 30, math.max(7, y), Enum.TextXAlignment.Right)
 	end
-	-- the parcel (dashed), then the dew point and temperature
-	local parcel = {}
-	for _, l in s.parcel or {} do
-		if type(l[2]) == "number" then
-			local x, y = SkewT.point(l[2], l[1], W, H)
-			table.insert(parcel, { x, y })
-		end
-	end
-	polyline(plot, parcel, W, H, COLOURS.parcel, 1.5, 0.1, 3, true)
-	local temp, dew = {}, {}
-	for _, l in s.levels or {} do
-		local x, y = SkewT.point(l[3], l[1], W, H)
-		table.insert(temp, { x, y })
-		if type(l[4]) == "number" then
-			local dx, dy = SkewT.point(l[4], l[1], W, H)
-			table.insert(dew, { dx, dy })
-		end
-	end
-	polyline(plot, dew, W, H, COLOURS.dew, 3, 0, 4)
-	polyline(plot, temp, W, H, COLOURS.temp, 3, 0, 4)
-	-- the cloud base, LFC and EL marks (heights above the ground)
+	-- where pressure p is, from the levels (heights above the ground)
 	local function pressureAt(z: number?): number?
 		if type(z) ~= "number" then
 			return nil
@@ -205,22 +236,79 @@ local function drawSkewT(holder: Frame, s: any, size: number)
 		end
 		return nil
 	end
+	-- heights above the ground down the left, as the website's
+	for _, km in { 1, 3, 6, 9, 12, 15 } do
+		local p = pressureAt(km * 1000)
+		if p and p >= SkewT.P_TOP then
+			local y = H - SkewT.up(p, H)
+			segment(plot, 0, y, 9, y, W, H, COLOURS.temp, 1.5, 0, 5)
+			local l = Instance.new("TextLabel")
+			l.BackgroundTransparency = 1
+			l.Position = UDim2.fromOffset(12, y - 7)
+			l.Size = UDim2.fromOffset(40, 14)
+			l.Font = Ui.FONT_MONO
+			l.TextSize = 10
+			l.TextColor3 = COLOURS.temp
+			l.TextXAlignment = Enum.TextXAlignment.Left
+			l.Text = `{km} km`
+			l.ZIndex = 5
+			l.Parent = plot
+		end
+	end
+	-- the parcels (dashed: mixed layer white, most unstable amber when it has more), then dew point and temperature
+	local function trace(list: any): { { number } }
+		local out = {}
+		for _, l in list or {} do
+			if type(l[2]) == "number" then
+				local x, y = SkewT.point(l[2], l[1], W, H)
+				table.insert(out, { x, y })
+			end
+		end
+		return out
+	end
+	if (s.key.mucape or 0) > (s.key.mlcape or 0) + 100 then
+		polyline(plot, trace(s.muParcel), W, H, COLOURS.parcel, 1.5, 0.1, 3, true)
+	end
+	polyline(plot, trace(s.parcel), W, H, COLOURS.parcelMl, 1.8, 0, 3, true)
+	local temp, dew = {}, {}
+	for _, l in s.levels or {} do
+		local x, y = SkewT.point(l[3], l[1], W, H)
+		table.insert(temp, { x, y })
+		if type(l[4]) == "number" then
+			local dx, dy = SkewT.point(l[4], l[1], W, H)
+			table.insert(dew, { dx, dy })
+		end
+	end
+	polyline(plot, dew, W, H, COLOURS.dew, 3, 0, 4)
+	polyline(plot, temp, W, H, COLOURS.temp, 3, 0, 4)
+	-- the parcel's levels on the right
 	for _, mark in { { "LCL", s.key.lclM }, { "LFC", s.key.lfcM }, { "EL", s.key.elM } } do
 		local p = pressureAt(mark[2])
 		if p and (mark[1] == "LCL" or (s.key.mlcape or 0) > 0) then
 			local y = H - SkewT.up(p, H)
-			segment(plot, W - 44, y, W - 30, y, W, H, COLOURS.parcel, 2, 0, 5)
+			segment(plot, W - 26, y, W, y, W, H, COLOURS.parcelMl, 2, 0, 5)
 			local l = Instance.new("TextLabel")
 			l.BackgroundTransparency = 1
-			l.Position = UDim2.fromOffset(W - 28, y - 7)
-			l.Size = UDim2.fromOffset(28, 14)
+			l.AnchorPoint = Vector2.new(1, 0)
+			l.Position = UDim2.fromOffset(W - 30, y - 7)
+			l.Size = UDim2.fromOffset(32, 14)
 			l.Font = Ui.FONT_MONO
 			l.TextSize = 10
-			l.TextColor3 = COLOURS.parcel
-			l.TextXAlignment = Enum.TextXAlignment.Left
+			l.TextColor3 = COLOURS.parcelMl
+			l.TextXAlignment = Enum.TextXAlignment.Right
 			l.Text = mark[1]
 			l.ZIndex = 5
 			l.Parent = plot
+		end
+	end
+	-- wind barbs at the ground and every 50 hPa, beside the plot
+	local bx = 34 + W + BARB_COLUMN / 2 + 4
+	local holderW, holderH = 34 + W + BARB_COLUMN + 8, H + 22
+	for i, l in s.levels or {} do
+		local p = l[1]
+		local every = math.abs(p / 50 - math.round(p / 50)) < 1e-3 and p >= 150 and (s.levels[1][1] - p) >= 20
+		if (i == 1 or every) and type(l[5]) == "number" and type(l[6]) == "number" then
+			barb(holder, bx, H - SkewT.up(p, H), l[5], l[6], holderW, holderH)
 		end
 	end
 end
@@ -500,7 +588,7 @@ local function render(s: any)
 	local boxW = math.min(view.X - 24, 1120)
 	local boxH = math.min(view.Y - 24, 680)
 	box.Size = UDim2.fromOffset(boxW, boxH)
-	local skewSize = if wide then math.clamp(boxH - 110, 260, 560) else math.clamp(boxW - 70, 220, 520)
+	local skewSize = if wide then math.clamp(boxH - 110, 260, 560) else math.clamp(boxW - 120, 200, 520)
 	local hodoSize = if wide then math.clamp(boxW - skewSize - 90, 200, 300) else math.clamp(boxW - 40, 200, 320)
 
 	local layout = Instance.new("UIListLayout")
@@ -512,14 +600,14 @@ local function render(s: any)
 	local skew = Instance.new("Frame")
 	skew.LayoutOrder = 1
 	skew.BackgroundTransparency = 1
-	skew.Size = UDim2.fromOffset(skewSize + 34, skewSize + 22)
+	skew.Size = UDim2.fromOffset(skewSize + 34 + BARB_COLUMN + 8, skewSize + 22)
 	skew.Parent = scroll
 	drawSkewT(skew, s, skewSize)
 
 	local side = Instance.new("Frame")
 	side.LayoutOrder = 2
 	side.BackgroundTransparency = 1
-	side.Size = if wide then UDim2.new(1, -(skewSize + 50), 0, 0) else UDim2.new(1, -6, 0, 0)
+	side.Size = if wide then UDim2.new(1, -(skewSize + 34 + BARB_COLUMN + 8 + 20), 0, 0) else UDim2.new(1, -6, 0, 0)
 	side.AutomaticSize = Enum.AutomaticSize.Y
 	side.Parent = scroll
 	local col = Instance.new("UIListLayout")

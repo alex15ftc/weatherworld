@@ -5,7 +5,8 @@
 	pure, so the client only draws.
 
 	Skew-T: log-pressure up the plot from P_BOTTOM to P_TOP, temperature T_LEFT..T_LEFT + T_SPAN across the
-	bottom edge, isotherms leaning 45 degrees (a square plot moves one pixel right per pixel up).
+	1000 hPa line, isotherms leaning SKEW C per tenfold fall in pressure: the website's axes (js/sounding.js
+	drawSounding; 2026-11-30, was 90 C across and 45 degrees), shared with the game's Shared/SkewT.luau.
 	Coordinates are in pixels from the plot's top-left; w, h the plot's size.
 
 	Pure Luau: tested with lune.
@@ -17,8 +18,9 @@ local Diagram = {}
 
 Diagram.P_BOTTOM = 1050
 Diagram.P_TOP = 100
-Diagram.T_LEFT = -40
-Diagram.T_SPAN = 90
+Diagram.T_LEFT = -50 -- C at the left edge on the 1000 hPa line
+Diagram.T_SPAN = 100 -- C across the plot
+Diagram.SKEW = 60 -- C the isotherms lean right per tenfold fall in pressure
 
 local K0 = 273.15
 local RD = 287.04
@@ -32,16 +34,14 @@ function Diagram.up(p: number, h: number): number
 	return h * math.log(Diagram.P_BOTTOM / p) / LOG_SPAN
 end
 
--- (x, y) in pixels for temperature t (C) at pressure p (hPa).
+-- (x, y) in pixels for temperature t (C) at pressure p (hPa): the website's skew (js/sounding.js drawSounding).
 function Diagram.point(t: number, p: number, w: number, h: number): (number, number)
-	local up = Diagram.up(p, h)
-	return (t - Diagram.T_LEFT) / Diagram.T_SPAN * w + up * (w / h), h - up
+	return ((t - Diagram.T_LEFT) + Diagram.SKEW * math.log10(1000 / p)) / Diagram.T_SPAN * w, h - Diagram.up(p, h)
 end
 
 -- The temperature (C) at pixel x on pressure p's line.
-function Diagram.temperature(x: number, p: number, w: number, h: number): number
-	local up = Diagram.up(p, h)
-	return (x - up * (w / h)) / w * Diagram.T_SPAN + Diagram.T_LEFT
+function Diagram.temperature(x: number, p: number, w: number, _h: number): number
+	return x / w * Diagram.T_SPAN + Diagram.T_LEFT - Diagram.SKEW * math.log10(1000 / p)
 end
 
 -- The pressure (hPa) at pixel y.
