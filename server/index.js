@@ -18,6 +18,7 @@ import { countiesFor, placesFor } from './CountyLayer.js';
 import { WarningRuntime } from './WarningRuntime.js';
 import { ReportsRuntime } from './ReportsRuntime.js';
 import { GameProducts } from './GameProducts.js';
+import { GameFields } from './GameFields.js';
 import { OUTLOOK_DAYS, OUTLOOK_HAZARDS, outlookSvg, outlookIndex } from './OutlookPublic.js';
 import { ProductArchive } from './ProductArchive.js';
 import { ChaserArchive, roleOf, isAdmin } from './ChaserArchive.js';
@@ -95,7 +96,8 @@ const longRange = process.env.WEATHER_LONG_RANGE === 'off' ? null : new LongRang
 // Storm reports and damage surveys, from the live world's daily storm log (ReportsRuntime.js).
 const reports = new ReportsRuntime({ runtime });
 // The products as the Roblox place draws them (GameProducts.js).
-const gameProducts = new GameProducts({ runtime, outlooks, mesoscale, warnings, reports });
+const gameFields = new GameFields({ surface: () => { if (surface.atmosphere !== runtime.engine) surface.attach(runtime.engine); return surface; }, shortRange, longRange });
+const gameProducts = new GameProducts({ runtime, outlooks, mesoscale, warnings, reports, fields: gameFields });
 // Every watch, discussion and warning issued, for the public pages and the Discord posts (ProductArchive.js).
 const archive = new ProductArchive({ runtime, products: gameProducts, layer: () => countiesFor(runtime.engine?.world), pictures: number => mesoscale?.picture(number) ?? null, file: statePath ? path.join(path.dirname(statePath), 'products.bin') : null });
 // The chaser network (ChaserArchive.js): every server's players, live and through each world day.
@@ -183,9 +185,7 @@ async function serveApi(url, req, res) {
   if (url.pathname.startsWith('/api/models/short-range/')) {
     const q = name => url.searchParams.get(name), part = url.pathname.slice('/api/models/short-range/'.length);
     if (!shortRange) return sendJson(req, res, 404, { error: 'The short range model is off' }, { cacheable: false, trace });
-    const value = part === 'runs' ? shortRange.list() : part === 'run' ? shortRange.meta(q('init')) : part === 'field' ? shortRange.field(q('init'), q('hour'), q('key')) : part === 'storms' ? shortRange.storms(q('init'), q('minute')) : part === 'sounding' ? shortRange.sounding(q('init'), q('hour'), q('row'), q('column')) : part === 'tracks' ? shortRange.tracks(q('init'))
-      // (the run's large-scale view: the frames and fields the synoptic page reads, from the run)
-      : part === 'synoptic/frame' ? forRole(req, shortRange.synopticFrame(synoptic, q('init'), q('frame'))) : part === 'synoptic/field' ? shortRange.synopticField(synoptic, q('init'), q('frame'), q('key')) : undefined;
+    const value = part === 'runs' ? shortRange.list() : part === 'run' ? shortRange.meta(q('init')) : part === 'field' ? shortRange.field(q('init'), q('hour'), q('key')) : part === 'storms' ? shortRange.storms(q('init'), q('minute')) : part === 'sounding' ? shortRange.sounding(q('init'), q('hour'), q('row'), q('column')) : part === 'tracks' ? shortRange.tracks(q('init')) : undefined;
     return sendJson(req, res, value ? 200 : 404, value ?? { error: 'Not found' }, { cacheable: false, trace });
   }
   // The long range model's runs (LongRangeRuntime.js): the list, and a run's large-scale frames and fields.

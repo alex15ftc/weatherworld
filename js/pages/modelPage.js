@@ -201,8 +201,8 @@ function fillProducts() {
   }
   $('productList').innerHTML = html;
   $('aboutNote').textContent = modelKind === 'short'
-    ? 'One run from the live world each simulated hour, 18 hours ahead (48 at 00, 06, 12 and 18Z). For its first 3 hours it takes the same chances as the live world, so those hours come out as they will happen; after that it is one possible outcome, good for where storms will be, not for which storm makes a tornado. Reflectivity is drawn from each storm\'s rain area; updraft helicity is the updraft times the mid-level rotation.'
-    : 'Every run behind the latest outlook: the full runs and their cheap runs, which share a full run\'s air but take their own chances with the storms. Where many runs agree, the outlook is surer. Chances are the share of runs with the event within 25 miles, like the outlooks.';
+    ? 'A new run from the live world every simulated hour, 18 hours ahead (48 at 00, 06, 12 and 18Z). The first 3 hours come out as they really will. After that it is one possible outcome: good for where storms will be, not for which storm makes a tornado. For the odds, switch to Ensemble.'
+    : 'Every run behind the latest outlook, side by side. Where many runs agree, the outlook is surer. A chance is the share of runs with the event within 25 miles, as on the outlooks.';
 }
 
 function setTimeRange() {

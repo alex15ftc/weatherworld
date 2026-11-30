@@ -38,6 +38,9 @@
 //   reports.days                    the days of storm reports the weather server still holds
 //   reports.day.<N>                 one convective day's storm reports, and its tornadoes that have
 //                                   lifted, each with its rating and track (12Z to 12Z)
+//   analysis.*, model.short*,        the mesoanalysis fields and the short and long range models (server/GameFields.js);
+//   model.long*
+//                                   analysis.<key> is asked for and listed while asked, like the radar's
 //   survey.<tornado id>             one lifted tornado's damage survey (DAT): its EF contours and
 //                                   damage points; survey.indicators: the damage indicators' tables
 // The manifest lists the report days and surveys of today and yesterday (yesterday's last
@@ -59,6 +62,7 @@ import { logDays } from '../js/reports/stormLog.js';
 import { LIGHTNING, STRIKE_KIND } from '../js/storms/Lightning.js';
 import { reportTitle, reportText, significantReport, surveyTitle, surveySummary } from '../js/reports/reportText.js';
 import { calendarFor } from '../js/forecast/calendar.js';
+import { isFieldId } from './GameFields.js';
 
 const KM_PER_MILE = 1.609344;
 
@@ -390,8 +394,9 @@ const REPORT_DAY_ID = /^reports\.day\.(\d+)$/, SURVEY_ID = /^survey\.(.+)$/;
 export class GameProducts {
   // runtime: the weather authority; outlooks, mesoscale, warnings: their runtimes (or null when
   // off); reports: the storm reports and surveys (ReportsRuntime), or null.
-  constructor({ runtime, outlooks = null, mesoscale = null, warnings = null, reports = null }) {
+  constructor({ runtime, outlooks = null, mesoscale = null, warnings = null, reports = null, fields = null }) {
     this.runtime = runtime;
+    this.fields = fields;
     this.reports = reports;
     this.producers = new Map();
     this.kept = new Map();       // id -> { source, ref, version, text }
@@ -433,6 +438,19 @@ export class GameProducts {
     });
     this.producers.set('lightning', { source: () => String(runtime.lightning?.hourUtc ?? ''), sourceRef: () => runtime.lightning ?? null, build: () => gameLightning(runtime.lightning) });
     this.producers.set('radar.sites', { source: () => '', sourceRef: () => runtime.engine ?? null, build: () => gameRadarSites(runtime.radarCatalog()) });
+    if (fields) {
+      this.producers.set('analysis.index', { source: () => fields.surface.frames.map(f => f.hour).join(','), sourceRef: () => fields.surface.atmosphere, build: () => fields.analysisIndex() });
+      this.producers.set('model.short', {
+        source: () => { const meta = fields.shortRange?.meta(); return meta ? `${meta.initHourUtc}:${meta.readyHours}:${meta.partial}` : 'none'; },
+        sourceRef: () => fields.shortRange?.engine ?? null,
+        build: () => fields.modelIndex()
+      });
+      this.producers.set('model.long', {
+        source: () => { const run = fields.longRange?.latest(); return run ? `${run.initHourUtc}:${run.partial ? run.readyHours : run.hours}:${run.soundings?.length ?? 0}` : 'none'; },
+        sourceRef: () => fields.longRange?.engine ?? null,
+        build: () => fields.longIndex()
+      });
+    }
     if (reports) {
       this.producers.set('reports.days', {
         source: () => logDays(reports.log).map(d => `${d.day}:${d.tornadoes}:${d.reports.tornado}:${d.reports.hail}:${d.reports.wind}`).join(','),
@@ -493,6 +511,7 @@ export class GameProducts {
 
   // The kept text of a product, rebuilt if its source has changed (null: no such product).
   product(id) {
+    if (this.fields && isFieldId(id)) return this.fieldProduct(id);
     const producer = this.producers.get(id) ?? this.reportProducer(id);
     if (!producer) { if (REPORT_DAY_ID.test(id) || SURVEY_ID.test(id)) this.kept.delete(id); return null; }
     return this.keep(id, producer);
@@ -578,6 +597,14 @@ export class GameProducts {
   // An earlier scan of a radar loop, while it is held (null: let go).
   frame(base, keyText) { return this.history.get(base)?.find(f => f.key === Number(keyText))?.entry ?? null; }
 
+  // A mesoanalysis field or a model hour (GameFields): the newest analysis's fields are kept in the manifest while
+  // asked for, as the radar's are; an earlier hour and a model hour never change and are only given when asked.
+  fieldProduct(id, { ask = true } = {}) {
+    const fixed = /\.h\d+$|^model\./.test(id);
+    if (ask && !fixed) this.siteWanted.set(id, Date.now());
+    return this.fields.product(id);
+  }
+
   // Any product, the radar's included (they may take a moment to work out).
   async productAsync(id) { return isRadarId(id) ? this.radarProduct(id) : this.product(id); }
 
@@ -594,6 +621,7 @@ export class GameProducts {
         if (![...this.siteWanted.keys()].some(other => radarBase(other) === base)) this.history.delete(base);
         continue;
       }
+      if (this.fields && isFieldId(id)) { const entry = this.fieldProduct(id, { ask: false }); if (entry) products[id] = { version: entry.version, bytes: entry.text.length }; continue; }
       this.radarProduct(id, { ask: false }).catch(() => {});
       const entry = this.kept.get(id);
       if (entry) products[id] = { version: entry.version, bytes: entry.text.length };

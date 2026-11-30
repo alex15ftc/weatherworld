@@ -1374,21 +1374,59 @@ function MapCanvas.mount(parent: Frame, readoutLabel: TextLabel?)
 	viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(changed)
 
 	-- Scroll to zoom about the cursor; drag the map itself to pan. A press that hardly moves is a
-	-- click, handed to the click handler as a map point.
+	-- click, handed to the click handler as a map point. On a touch screen one finger pans and taps,
+	-- two pinch to zoom about their middle (a second finger stops the pan, so a pinch is not a drag).
 	local dragging: Vector3? = nil
 	local pressedAt: Vector3? = nil
+	local touches = 0
+	local function isPress(input: InputObject): boolean
+		return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+	end
 	viewport.InputBegan:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if input.UserInputType == Enum.UserInputType.Touch then
+			touches += 1
+			if touches > 1 then
+				dragging, pressedAt = nil, nil
+				return
+			end
+		end
+		if isPress(input) then
 			dragging = input.Position
 			pressedAt = input.Position
 		end
 	end)
+	local pinchFrom: number? = nil
+	UserInputService.TouchPinch:Connect(function(positions: { Vector2 }, scale: number, _velocity: number, state: Enum.UserInputState)
+		if not visible or #positions < 2 then
+			return
+		end
+		if state == Enum.UserInputState.Begin or not pinchFrom then
+			pinchFrom = mpp
+		end
+		local size = viewSize()
+		local middle = (positions[1] + positions[2]) / 2 - viewport.AbsolutePosition
+		if middle.X < 0 or middle.Y < 0 or middle.X > size.X or middle.Y > size.Y then
+			return
+		end
+		-- Keep the map point between the fingers where it is.
+		local px, py = centreX + (middle.X - size.X / 2) * mpp, centreY + (middle.Y - size.Y / 2) * mpp
+		mpp = math.clamp((pinchFrom :: number) / math.max(scale, 0.05), MIN_MPP, fullMpp())
+		centreX, centreY = px - (middle.X - size.X / 2) * mpp, py - (middle.Y - size.Y / 2) * mpp
+		clampView()
+		changed()
+		if state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+			pinchFrom = nil
+		end
+	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if input.UserInputType == Enum.UserInputType.Touch then
+			touches = math.max(0, touches - 1)
+		end
+		if isPress(input) then
 			local from = pressedAt
 			dragging, pressedAt = nil, nil
 			local handler = clickHandler
-			if visible and from and handler and (input.Position - from).Magnitude < 5 then
+			if visible and from and handler and (input.Position - from).Magnitude < (if input.UserInputType == Enum.UserInputType.Touch then 12 else 5) then
 				local size = viewSize()
 				local at = Vector2.new(input.Position.X, input.Position.Y) - viewport.AbsolutePosition
 				handler(centreX + (at.X - size.X / 2) * mpp, centreY + (at.Y - size.Y / 2) * mpp)
@@ -1416,7 +1454,7 @@ function MapCanvas.mount(parent: Frame, readoutLabel: TextLabel?)
 				then Vector2.new(centreX + (at.X - size.X / 2) * mpp, centreY + (at.Y - size.Y / 2) * mpp)
 				else nil
 		end
-		if visible and dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+		if visible and dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or (input.UserInputType == Enum.UserInputType.Touch and touches <= 1)) then
 			centreX -= (input.Position.X - dragging.X) * mpp
 			centreY -= (input.Position.Y - dragging.Y) * mpp
 			dragging = input.Position

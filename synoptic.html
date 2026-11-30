@@ -3,12 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Synoptic charts · High Risk</title>
-  <!-- The whole large-scale model with the game map's place in it (js/pages/synopticPage.js), at two addresses:
+  <title>Upper-air charts · High Risk</title>
+  <!-- The whole large-scale model with the game map's place in it (js/pages/synopticPage.js), at two addresses (the short range model's, /models/large-scale, was taken away on 2026-11-30):
        /synoptic               the analysis of the last 18 hours (server/SynopticRuntime.js)
-       /models/large-scale     the same charts from a short range model run, every 3 forecast hours
-       /models/long-range      the same from the long range model's 7-day runs (one at each 06Z, with a timing error)
-                               (server/ShortRangeRuntime.js synopticFrame)
+       /models/long-range      the same from the 7-day model's runs (one at each 06Z, with a timing error)
+                               (server/ShortRangeRuntime.js synopticFrame, through LongRangeRuntime)
        ?share=1 shows only the chart, with its title, time, key and the site's name in the frame, for
        pictures and loops (tools/social/make-loop.mjs).
        The chart follows the game map east-west until it is dragged or zoomed, when the map's box moves freely. No arrow is drawn for the map's drift;
@@ -73,21 +72,21 @@
 <!--site:header-->
 <main id="content" class="wrap wrap--wide">
   <nav class="crumbs" aria-label="Breadcrumb">
-    <a href="/">Home</a>
-    <span data-mode="analysis"><a href="/analysis">Mesoanalysis</a></span><span data-mode="analysis">Synoptic charts</span>
-    <span data-mode="model"><a href="/models">Models</a></span><span data-mode="model" id="crumbModel">Large-scale view</span>
+    <a href="/">Today</a>
+    <span data-mode="analysis"><a href="/analysis">Analysis</a></span><span data-mode="analysis">Upper-air charts</span>
+    <span data-mode="model"><a href="/models">Models</a></span><span data-mode="model" id="crumbModel">7 days</span>
     <span data-mode="replay"><a href="/days">Past days</a></span><span data-mode="replay"><a data-day-link href="/days">The day</a></span><span data-mode="replay">Large-scale replay</span>
   </nav>
   <div class="tool-head">
     <div>
-      <h1 id="synHeading">Synoptic charts</h1>
+      <h1 id="synHeading">Upper-air charts</h1>
       <p class="stamp"><b id="synTime">—</b> · <span id="synStatus">Connecting…</span></p>
     </div>
-    <nav class="tabs" aria-label="Mesoanalysis" data-mode="analysis">
-      <a href="/analysis">Surface analysis</a><a href="/synoptic" aria-current="page">Synoptic charts</a>
+    <nav class="tabs" aria-label="Analysis" data-mode="analysis">
+      <a href="/analysis">Surface</a><a href="/synoptic" aria-current="page">Upper air</a>
     </nav>
     <nav class="tabs" aria-label="Models" data-mode="model">
-      <a href="/models">Short range and ensemble</a><a href="/models/large-scale" id="tabLargeScale" aria-current="page">Large-scale view</a><a href="/models/long-range" id="tabLongRange">Long range</a>
+      <a href="/models">Next 18 hours and ensemble</a><a href="/models/long-range" id="tabLongRange" aria-current="page">7 days</a>
     </nav>
   </div>
   <hr class="tool-rule" />
@@ -95,8 +94,8 @@
     <aside class="bench__side" aria-label="Controls">
       <section class="group" data-mode="model">
         <h2>Model run</h2>
-        <select id="runSelect" aria-label="Run"></select>
-        <small id="runNote">The short range model, shown across the whole large-scale model every 3 forecast hours.</small>
+        <p id="runLabel" class="run-label"></p>
+        <small id="runNote">The 7-day model, shown across the whole large-scale model every 3 forecast hours.</small>
       </section>
       <section class="group">
         <h2 data-mode="analysis">Analysis time</h2>

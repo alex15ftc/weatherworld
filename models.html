@@ -5,101 +5,107 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Models · High Risk</title>
   <!-- The model page (/models, js/pages/modelPage.js): the short range model's runs and the ensemble behind
-       each outlook, on the game map. The same runs across the whole large-scale model are at
-       /models/large-scale (synoptic.html). Laid out as the site's other map tools are (css/site.css). -->
+       each outlook, on the game map; the 7-day model is at /models/long-range (synoptic.html). Laid out as the
+       site's other map tools are (css/site.css). -->
   <!--site:head-->
   <style>
-    .mdl-products { display: flex; flex-direction: column; gap: 1px; }
-    .mdl-products h4 { margin: 10px 0 3px; color: var(--ink-2); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; }
+    .mdl-products { display: flex; flex-direction: column; gap: 4px; }
+    .mdl-products h4 { margin: 10px 0 2px; color: var(--frost-3); font: 600 11.5px var(--mono); text-transform: uppercase; letter-spacing: .1em; }
     .mdl-products h4:first-child { margin-top: 0; }
-    .bench .mdl-products button { text-align: left; background: none; border: 0; border-left: 3px solid transparent; padding: 4px 8px; font-weight: 500; font-size: 14.5px; color: var(--ink); }
-    .bench .mdl-products button:hover { background: var(--band); }
-    .bench .mdl-products button.on { background: var(--band); border-left-color: var(--brand); color: var(--ink); font-weight: 700; }
-    @media (prefers-color-scheme: dark) { .bench .mdl-products button.on { border-left-color: var(--link); } }
-    .mdl-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 8px; height: calc(100vh - 235px); min-height: 600px; }
+    .bench .mdl-products button { text-align: left; min-height: 40px; background: transparent; border: 2px solid transparent; padding: 6px 10px; font-weight: 500; font-size: 14.5px; line-height: 1.3; color: var(--ink); }
+    .bench .mdl-products button:hover { background: var(--glass-2); border-color: transparent; }
+    .bench .mdl-products button.on { background: var(--accent-soft); border-color: var(--accent); font-weight: 650; }
+    .mdl-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 10px; height: calc(100vh - 220px); min-height: 600px; }
     .mdl-main .chart { height: auto; min-height: 0; }
     #modelCanvas { cursor: crosshair; }
+    .forecast-tag { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 8px; background: #3a2c08; box-shadow: inset 0 0 0 1px var(--forecast); color: var(--forecast); font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+    .mdl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+    .mdl-head strong { font: 600 17px var(--display); }
+    .mdl-head small { font: 400 13.5px var(--mono); color: var(--ink-2); }
     .mdl-legend { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-    #legendBar { width: min(640px, 100%); height: 14px; display: block; }
+    #legendBar { width: min(640px, 100%); height: 14px; display: block; border-radius: 7px; }
     #legendTicks { position: relative; width: min(640px, 100%); height: 15px; font: 400 12px var(--mono); color: var(--ink-2); }
     #legendTicks span { position: absolute; transform: translateX(-50%); }
     #legendNote { font-size: 13px; color: var(--ink-2); }
-    .mdl-time { display: flex; flex-direction: column; gap: 6px; }
+    .mdl-time { display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; }
     .mdl-time-row { display: flex; align-items: center; gap: 8px; }
     .mdl-time-row input[type=range] { flex: 1; width: auto; min-width: 0; }
-    .mdl-time-row small { font: 400 13.5px var(--mono); color: var(--ink-2); min-width: 70px; text-align: right; }
-    #hourStrip { display: flex; flex-wrap: wrap; gap: 3px; }
-    .bench #hourStrip button { min-width: 36px; padding: 2px 4px; font: 400 12.5px var(--mono); color: var(--ink-2); }
-    .bench #hourStrip button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
-    .bench #hourStrip button.shared { border-bottom: 2px solid #2e9e55; }
-    /* hours a run still being worked out has not made yet: grey, not to be chosen */
-    .bench #hourStrip button:disabled { opacity: .35; cursor: not-allowed; background: transparent; }
+    .mdl-time-row small { font: 600 13.5px var(--mono); color: var(--ink-2); min-width: 70px; text-align: right; }
+    #hourStrip { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; }
+    .bench #hourStrip button { min-height: 32px; padding: 0; font: 500 12.5px var(--mono); color: var(--ink-2); }
+    .bench #hourStrip button.on { background: var(--forecast); border-color: var(--forecast); color: #1b1404; font-weight: 700; }
+    .bench #hourStrip button.shared { box-shadow: inset 0 -3px 0 #3fbf6f; }
+    /* hours a run still being worked out has not made yet: hatched, not to be chosen */
+    .bench #hourStrip button:disabled { opacity: 1; cursor: not-allowed; color: #4e5c72; background: repeating-linear-gradient(45deg, #16233a 0 4px, #0b1220 4px 8px); }
     #timeSlider.partial { background: linear-gradient(to right, transparent var(--ready), color-mix(in srgb, var(--ink-2) 22%, transparent) var(--ready)); border-radius: 4px; }
+    .strip-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--frost-3); }
+    .strip-key i { display: inline-block; width: 14px; height: 10px; margin-right: 6px; border-radius: 2px; vertical-align: -1px; }
     @media (max-width: 900px) {
       .mdl-main { height: auto; min-height: 0; grid-template-rows: auto auto auto auto; }
       .mdl-main .chart { aspect-ratio: 1; }
       .mdl-time-row small { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .bench #hourStrip button { min-width: 42px; padding: 6px 4px; }
-      .bench .mdl-products button { padding: 9px 8px; }
+      .bench #hourStrip button { min-height: 40px; }
     }
   </style>
 </head>
 <body class="doc" data-page="models">
 <!--site:header-->
 <main id="content" class="wrap wrap--wide">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span>Models</span></nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Today</a><span>Models</span></nav>
   <div class="tool-head">
     <div>
       <h1>Models</h1>
       <p class="stamp">Forecast runs of the same engine that runs the world</p>
     </div>
     <nav class="tabs" aria-label="Models">
-      <a href="/models" aria-current="page">Short range and ensemble</a><a href="/models/large-scale">Large-scale view</a><a href="/models/long-range">Long range</a>
+      <a href="/models" aria-current="page">Next 18 hours and ensemble</a><a href="/models/long-range">7 days</a>
     </nav>
   </div>
   <hr class="tool-rule" />
   <div class="bench">
     <aside class="bench__side" aria-label="Controls">
-      <section class="group">
-        <h2>Model</h2>
-        <div class="row-2">
-          <button id="modelShort" class="on" title="One run from the live world each hour">Short range</button>
-          <button id="modelEnsemble" title="The runs behind the latest outlook">Ensemble</button>
+      <section class="group" aria-labelledby="modelHead">
+        <h2 id="modelHead">Model</h2>
+        <div class="row-2" role="group" aria-label="Which model">
+          <button type="button" id="modelShort" class="on" title="One run from the live world each hour">Next 18 hours</button>
+          <button type="button" id="modelEnsemble" title="The runs behind the latest outlook">Ensemble</button>
         </div>
-        <select id="runSelect" aria-label="Run"></select>
-        <label><input type="checkbox" id="followLatest" checked /> Follow the newest run</label>
+        <label for="runSelect" style="min-height:0;font-size:13.5px;color:var(--ink-2)">Run</label>
+        <select id="runSelect"></select>
+        <label>Follow the newest run<input type="checkbox" id="followLatest" checked /></label>
         <small id="runNote">Connecting…</small>
-        <small><a href="/models/large-scale">See a run across the whole large-scale model</a></small>
       </section>
-      <section class="group">
-        <h2>Products</h2>
+      <section class="group" aria-labelledby="productHead">
+        <h2 id="productHead">Show me</h2>
         <div class="mdl-products" id="productList"></div>
       </section>
-      <section class="group">
-        <h2>Show</h2>
-        <label><input type="checkbox" id="showCounties" checked /> Counties and towns</label>
-        <label><input type="checkbox" id="showContours" checked /> Contours on the fields</label>
-        <label title="For Composite reflectivity + UH tracks">UH tracks above <select id="uhLeast" style="width:auto;flex:1"></select></label>
+      <section class="group" aria-labelledby="showHead">
+        <h2 id="showHead">On the map</h2>
+        <label>Counties and towns<input type="checkbox" id="showCounties" checked /></label>
+        <label>Contour lines on the fields<input type="checkbox" id="showContours" checked /></label>
+        <label for="uhLeast" style="min-height:0;font-size:13.5px;color:var(--ink-2)" title="For Composite reflectivity + UH tracks">Rotation tracks drawn above</label>
+        <select id="uhLeast"></select>
       </section>
-      <section class="group">
-        <h2>About these models</h2>
+      <section class="group" aria-labelledby="trustHead">
+        <h2 id="trustHead">How much to trust it</h2>
         <p class="note" id="aboutNote" style="margin:0"></p>
-        <p class="note" style="margin:8px 0 0">Select a point on the map for the short range model's sounding there at the forecast hour on show.</p>
+        <p class="note" style="margin:6px 0 0">Select a point on the map for a forecast sounding there, at the hour on show.</p>
       </section>
     </aside>
     <div class="bench__main mdl-main">
-      <div class="chart-title"><strong id="mapTitle">—</strong><small id="mapValid">—</small></div>
+      <div class="mdl-head"><span class="forecast-tag">Forecast</span><strong id="mapTitle">—</strong><small id="mapValid">—</small></div>
       <div class="chart"><canvas id="modelCanvas"></canvas><div id="modelTip" class="chart__tip"></div></div>
       <div class="mdl-legend"><canvas id="legendBar" width="640" height="14"></canvas><div id="legendTicks"></div><div id="legendNote"></div></div>
-      <div class="mdl-time">
+      <div class="timebar mdl-time" role="group" aria-label="Forecast time">
         <div class="mdl-time-row">
-          <button id="stepBack" title="Earlier (←)">◀</button>
-          <button id="play" title="Play (space)">Play</button>
-          <button id="stepNext" title="Later (→)">▶</button>
+          <button type="button" id="stepBack" title="Earlier (←)" aria-label="Earlier">◀</button>
+          <button type="button" id="play" class="go" title="Play (space)">Play</button>
+          <button type="button" id="stepNext" title="Later (→)" aria-label="Later">▶</button>
           <input type="range" id="timeSlider" min="0" max="0" value="0" step="15" aria-label="Forecast time" />
           <small id="timeLabel">F000</small>
         </div>
         <div id="hourStrip"></div>
+        <div class="strip-key"><span><i style="background:var(--forecast)"></i>Hour on show</span><span><i style="background:#16233a;box-shadow:inset 0 -3px 0 #3fbf6f"></i>Same as the live world</span><span><i style="background:repeating-linear-gradient(45deg,#16233a 0 3px,#0b1220 3px 6px)"></i>Still being worked out</span></div>
       </div>
     </div>
   </div>

@@ -1,80 +1,161 @@
-// A sounding shown over a page: the skew-T, the hodograph and the tables beside them, as the mesoanalysis page
-// lays them out. The model pages open it for a point of a run (models.html, and the long range model's page);
-// the mesoanalysis page uses the tables (soundingTables) in its own side panel.
+// A sounding shown over a page, on one screen: the skew-T down the left, the hodograph beside it, and under the
+// hodograph the numbers: a row of the key ones first (in plain words, as a chaser reads them), then the full tables
+// as on a SHARPpy-style sounding. Every page opens soundings here (the mesoanalysis page's balloons and admin
+// points, the model pages' points), so they all look and read the same. On a screen too small for one view the
+// parts stack and scroll.
 import { drawSounding, drawHodograph } from '../sounding.js';
 
-// The tables beside a sounding, laid out as on a SHARPpy-style sounding: parcels, winds by layer, moisture and
-// lapse rates, the composite indices and the possible hazard type.
+// --- Clean data: what reaches the drawing is a tidy column.
+// Levels with no number are dropped, pressure falls strictly upward (a repeated or out-of-order level goes), the
+// dewpoint is never above the temperature, and the parcels keep only the levels they share with the column, so the
+// shading between them lines up. Nothing is changed in value; the server's numbers are drawn as they are.
+const finite = v => Number.isFinite(Number(v));
+function cleanColumn(rows, keep = row => finite(row.t)) {
+  const out = [];
+  for (const row of [...(rows ?? [])].filter(r => r && finite(r.p) && keep(r)).sort((a, b) => b.p - a.p)) {
+    if (out.length && out.at(-1).p - row.p < 0.05) continue;
+    out.push(finite(row.td) && finite(row.t) && row.td > row.t ? { ...row, td: row.t } : row);
+  }
+  return out;
+}
+export function cleanSounding(sounding) {
+  const profile = cleanColumn(sounding.profile, r => finite(r.t) && finite(r.td) && finite(r.heightM));
+  const parcel = cleanColumn(sounding.parcel), muParcel = cleanColumn(sounding.muParcel);
+  // The dewpoint is drawn up to the tropopause (the coldest level above 500 mb) and not above it: a real balloon's
+  // humidity sensor reads nothing useful in the stratosphere, and the column's humidity there is only carried up.
+  const aloft = profile.filter(r => r.p <= 500), coldest = aloft.reduce((low, r) => (!low || r.t < low.t ? r : low), null);
+  return { ...sounding, profile, parcel, muParcel, tdTopP: coldest && coldest.p > profile.at(-1).p ? coldest.p : undefined };
+}
+
+// --- The numbers.
 const HAZARD_COLOURS = { 'PDS TOR': '#ff4dff', TOR: '#ff4d4d', 'MRGL TOR': '#ff8a8a', SVR: '#facc15', 'MRGL SVR': '#38bdf8', NONE: '#94a3b8' };
-// The violent tornado parameter's two low-level terms (js/sounding.js diagnoseViolentTornadoParameter): 3CAPE / 50 J/kg, capped
-// at 2, and the 0-3 km lapse rate / 6.5 C/km.
-const vtpTerms = (p, d) => { const cape = Number(p.cape03 ?? d.cape03), lapse = Number(p.lapseRate03km); return Number.isFinite(cape) && Number.isFinite(lapse) ? `${Math.min(2, Math.max(0, cape) / 50).toFixed(2)} × ${(Math.max(0, lapse) / 6.5).toFixed(2)}` : '—'; };
+const HAZARD_WORDS = { 'PDS TOR': 'Particularly dangerous tornado setup', TOR: 'Tornado setup', 'MRGL TOR': 'Marginal tornado setup', SVR: 'Severe storm setup', 'MRGL SVR': 'Marginal severe setup', NONE: 'No severe setup' };
+const n = (v, digits = 0) => (finite(v) ? Number(v).toFixed(digits) : '—');
+// (CIN is held at -500 J/kg by the diagnosis: a value there means "at least that much")
+const cinText = v => (!finite(v) ? '—' : Number(v) <= -499.5 ? '≤ −500' : Number(v) > -0.5 ? '0' : `−${Math.abs(Number(v)).toFixed(0)}`);
+const heightText = (v, cape) => (!(Number(cape) > 0) ? 'none' : finite(v) ? n(v) : '—');
+// The violent tornado parameter's two low-level terms (js/sounding.js diagnoseViolentTornadoParameter): 3CAPE / 50 J/kg,
+// capped at 2, and the 0-3 km lapse rate / 6.5 C/km.
+const vtpTerms = (p, d) => { const cape = Number(p.cape03 ?? d.cape03), lapse = Number(p.lapseRate03km); return finite(cape) && finite(lapse) ? `${Math.min(2, Math.max(0, cape) / 50).toFixed(2)} × ${(Math.max(0, lapse) / 6.5).toFixed(2)}` : '—'; };
+const from = v => (v && finite(v.u) && finite(v.v) ? `${String(Math.round((Math.atan2(-v.u, -v.v) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0')}/${Math.round(Math.hypot(v.u, v.v))} kt` : '—');
+
+// The key numbers, each with what it means at a glance (the thresholds are SPC's usual rules of thumb).
+function keyNumbers(sounding) {
+  const p = sounding.params, d = sounding.display ?? {}, ml = p.parcels?.mixedLayer ?? {};
+  const level = (v, steps) => steps.findLastIndex(s => Number(v) >= s);
+  const words = ['low', 'some', 'high', 'extreme'];
+  const tile = (name, value, unit, note, rank) => `<div class="snd-key${rank >= 2 ? ' hot' : ''}"><span>${name}${note ? `<em>${note}</em>` : ''}</span><b>${value}</b><small>${unit}</small></div>`;
+  const cape = Number(ml.cape ?? p.mlcape), cin = Number(ml.cin ?? p.mlcin);
+  return [
+    tile('Fuel', n(cape), 'MLCAPE J/kg', words[Math.max(0, level(cape, [0, 1000, 2500, 4000]))], level(cape, [0, 1000, 2500, 4000])),
+    tile('Cap', cinText(cin), 'MLCIN J/kg', !finite(cin) ? '' : cin > -25 ? 'weak' : cin > -100 ? 'moderate' : 'strong', 0),
+    tile('Shear', n(p.shear06), '0-6 km kt', words[Math.max(0, level(p.shear06, [0, 30, 40, 60]))], level(p.shear06, [0, 30, 40, 60])),
+    tile('Spin', n(p.srh01), '0-1 km SRH', words[Math.max(0, level(p.srh01, [0, 100, 200, 400]))], level(p.srh01, [0, 100, 200, 400])),
+    tile('Tornado', n(p.stp, 1), 'STP', words[Math.max(0, level(p.stp, [0, 1, 3, 6]))], level(p.stp, [0, 1, 3, 6])),
+  ].join('');
+}
 
 export function soundingTables(sounding) {
-  const p = sounding.params, d = sounding.display ?? {}, motion = sounding.engineMotion ?? { right: p.stormMotion.right, left: p.stormMotion.left, ordinary: p.meanWind };
-  const n = (v, digits = 0) => (Number.isFinite(Number(v)) ? Number(v).toFixed(digits) : '—');
-  const from = v => `${String(Math.round((Math.atan2(-v.u, -v.v) * 180 / Math.PI + 360) % 360) % 360).padStart(3, '0')}/${Math.round(Math.hypot(v.u, v.v))}`;
-  const parcel = (name, row) => `<tr><td>${name}</td><td>${n(row.cape)}</td><td>${n(row.cin)}</td><td>${n(row.lclAglM)}</td><td>${n(row.liftedIndex)}</td><td>${n(row.lfcAglM)}</td><td>${n(row.elAglM)}</td></tr>`;
+  const p = sounding.params, d = sounding.display ?? {}, motion = sounding.engineMotion ?? { right: p.stormMotion?.right, left: p.stormMotion?.left, ordinary: p.meanWind };
+  const parcel = (name, row = {}) => `<tr><td>${name}</td><td>${n(row.cape)}</td><td>${cinText(row.cin)}</td><td>${n(row.lclAglM)}</td><td>${n(row.liftedIndex, 1)}</td><td>${heightText(row.lfcAglM, row.cape)}</td><td>${heightText(row.elAglM, row.cape)}</td></tr>`;
   const list = rows => `<dl>${rows.map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join('')}</dl>`;
-  const hazard = d.hazardType ?? 'NONE';
   return `
-    <section class="wide"><table><tr><th>PCL</th><th>CAPE</th><th>CINH</th><th>LCL m</th><th>LI</th><th>LFC m</th><th>EL m</th></tr>
-      ${parcel('SFC', p.parcels.surface)}${parcel('ML', p.parcels.mixedLayer)}${parcel('MU', p.parcels.mostUnstable)}</table></section>
+    <section class="wide"><table><tr><th>Parcel</th><th>CAPE</th><th>CIN</th><th>LCL m</th><th>LI</th><th>LFC m</th><th>EL m</th></tr>
+      ${parcel('Surface', p.parcels?.surface)}${parcel('Mixed layer', p.parcels?.mixedLayer)}${parcel('Most unstable', p.parcels?.mostUnstable)}</table></section>
     <section><table><tr><th>Layer</th><th>SRH</th><th>Shear kt</th></tr>
-      <tr><td>SFC-1 km</td><td>${n(p.srh01)}</td><td>${n(p.shear01)}</td></tr><tr><td>SFC-3 km</td><td>${n(p.srh03)}</td><td>${n(p.shear03)}</td></tr>
-      <tr><td>SFC-6 km</td><td></td><td>${n(p.shear06)}</td></tr><tr><td>SFC-8 km</td><td></td><td>${n(d.shear08)}</td></tr></table>
-      ${list([['Storm motion, right', `${from(motion.right)} kt`], ['Storm motion, left', `${from(motion.left)} kt`], ['Mean wind', `${from(motion.ordinary)} kt`], ['4-6 km storm-rel. wind', `${n(d.srw46)} kt`], ['Critical angle', `${n(p.criticalAngle)}°`]])}</section>
-    <section>${list([['PW', `${n(p.precipWater, 2)} in`], ['3CAPE', `${n(d.cape03)} J/kg`], ['DCAPE', `${n(p.dcape)} J/kg`], ['Lapse 0-3 km', `${n(p.lapseRate03km, 1)} C/km`], ['Lapse 3-6 km', `${n(d.lapse36, 1)} C/km`], ['Lapse 850-500', `${n(p.lapseRate850500, 1)} C/km`], ['Lapse 700-500', `${n(p.lapseRate700500, 1)} C/km`], ['Freezing level', `${n(d.freezingAglM)} m`], ['Wet-bulb zero', `${n(d.wetBulbZeroAglM)} m`], ['Mean RH low / mid', `${n(d.lowRh)} / ${n(d.midRh)} %`]])}</section>
-    <section class="wide">${list([['Supercell composite', n(p.scp, 1)], ['Sig. tornado', n(p.stp, 1)], ['Violent tornado', n(p.vtp, 1)], ['VTP = STP ×', vtpTerms(p, d)], ['Sig. hail', n(d.ship, 1)], ['Wind damage', n(d.windDamage, 1)]])}
-      <div class="snd-hazard"><small>Psbl haz. type</small><b style="color:${HAZARD_COLOURS[hazard] ?? HAZARD_COLOURS.NONE}">${hazard}</b></div></section>`;
+      <tr><td>0-1 km</td><td>${n(p.srh01)}</td><td>${n(p.shear01)}</td></tr><tr><td>0-3 km</td><td>${n(p.srh03)}</td><td>${n(p.shear03)}</td></tr>
+      <tr><td>0-6 km</td><td></td><td>${n(p.shear06)}</td></tr><tr><td>0-8 km</td><td></td><td>${n(d.shear08)}</td></tr></table>
+      ${list([['Right mover', from(motion.right)], ['Left mover', from(motion.left)], ['Mean wind', from(motion.ordinary)], ['Storm-rel. 4-6 km', `${n(d.srw46)} kt`], ['Critical angle', `${n(p.criticalAngle)}°`]])}</section>
+    <section>${list([['Precip. water', `${n(p.precipWater, 2)} in`], ['3CAPE', `${n(p.cape03 ?? d.cape03)} J/kg`], ['DCAPE', `${n(p.dcape)} J/kg`], ['Lapse 0-3 km', `${n(p.lapseRate03km, 1)} °C/km`], ['Lapse 3-6 km', `${n(d.lapse36, 1)} °C/km`], ['Lapse 700-500', `${n(p.lapseRate700500, 1)} °C/km`], ['Freezing level', `${n(d.freezingAglM)} m`], ['Wet-bulb zero', `${n(d.wetBulbZeroAglM)} m`], ['RH low / mid', `${n(d.lowRh)} / ${n(d.midRh)} %`]])}</section>
+    <section>${list([['Supercell (SCP)', n(p.scp, 1)], ['Tornado (STP)', n(p.stp, 1)], ['Violent (VTP)', n(p.vtp, 1)], ['VTP = STP ×', vtpTerms(p, d)], ['Hail (SHIP)', n(d.ship, 1)], ['Wind damage', n(d.windDamage, 1)]])}</section>`;
+}
+function hazardLine(sounding) {
+  const hazard = sounding.display?.hazardType ?? 'NONE';
+  return `<span class="snd-hazard" style="--c:${HAZARD_COLOURS[hazard] ?? HAZARD_COLOURS.NONE}"><b>${hazard}</b>${HAZARD_WORDS[hazard] ?? ''}</span>`;
 }
 
 const STYLE = `
-  .snd-over { position: fixed; inset: 0; z-index: 60; background: rgba(6, 10, 15, .62); display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 24px 16px; }
-  .snd-box { background: #0d1218; color: #e9eae7; border: 1px solid #363c42; padding: 14px; width: min(1080px, 100%); --muted: #9ba1a6; font-family: "Public Sans", system-ui, sans-serif; }
-  .snd-box header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-  .snd-box header strong { font-size: 17px; } .snd-box header small { color: #9ba1a6; }
-  .snd-box header button { appearance: none; background: #17202a; color: #e9eae7; border: 1px solid #4a535c; border-radius: 2px; padding: 6px 14px; font: 600 14px "Public Sans", system-ui, sans-serif; cursor: pointer; }
-  .snd-box header button:hover { border-color: #e9eae7; }
-  .snd-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-  .snd-grid canvas { display: block; width: 100%; height: auto; border: 1px solid #363c42; background: #05080d; }
-  .snd-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  @media (max-width: 820px) { .snd-grid { grid-template-columns: minmax(0, 1fr); } }
-  .snd-box .snd-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font: 12px/1.45 "IBM Plex Mono", ui-monospace, monospace; }
-  .snd-box .snd-tables section { border: 1px solid #363c42; padding: 7px 9px; background: #05080d; }
-  .snd-box .snd-tables section.wide { grid-column: 1 / -1; }
-  .snd-box .snd-tables table { width: 100%; border-collapse: collapse; }
-  .snd-box .snd-tables th { color: #9ba1a6; font-weight: 600; text-align: right; } .snd-box .snd-tables td { text-align: right; }
-  .snd-box .snd-tables th:first-child, .snd-box .snd-tables td:first-child { text-align: left; color: #9ba1a6; }
-  .snd-box .snd-tables dl { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; margin: 0; }
-  .snd-box .snd-tables dt { color: #9ba1a6; } .snd-box .snd-tables dd { margin: 0; text-align: right; }
-  .snd-box .snd-hazard { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin-top: 8px; padding: 6px; border: 1px solid #363c42; }
-  .snd-box .snd-hazard small { color: #9ba1a6; } .snd-box .snd-hazard b { font-size: 16px; }`;
+  .snd-over { position: fixed; inset: 0; z-index: 60; background: rgba(4, 8, 14, .7); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .snd-box { --frost: #e8eef6; --muted: #93a2b7; --edge: #24324a; --panel: #0a0f17; background: #0b1220; color: var(--frost); border: 1px solid var(--edge); border-radius: 16px;
+    padding: 14px 16px 16px; width: min(1480px, 100%); height: min(940px, 100%); display: flex; flex-direction: column; gap: 10px; font-family: "Public Sans", system-ui, sans-serif; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .snd-box > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: none; }
+  .snd-box > header strong { font: 600 19px "Space Grotesk", "Public Sans", sans-serif; }
+  .snd-box > header small { display: block; color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+  .snd-box > header .snd-actions { display: flex; align-items: center; gap: 10px; }
+  .snd-box button { appearance: none; min-height: 44px; padding: 0 18px; background: #111a2b; color: var(--frost); border: 1px solid var(--edge); border-radius: 10px; font: 600 14.5px "Public Sans", system-ui, sans-serif; cursor: pointer; }
+  .snd-box button:hover { border-color: var(--frost); }
+  .snd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(360px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; }
+  .snd-skew { height: 100%; min-height: 0; aspect-ratio: 640 / 660; max-width: 58vw; border-radius: 12px; overflow: hidden; border: 1px solid var(--edge); background: #05080d; }
+  .snd-skew canvas, .snd-hodo canvas { display: block; width: 100%; height: 100%; }
+  .snd-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .snd-hodo { flex: 1 1 0; min-height: 180px; border-radius: 12px; overflow: hidden; border: 1px solid var(--edge); background: #05080d; }
+  .snd-keys { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .snd-key { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; background: #111a2b; border: 1px solid #1b2740; border-radius: 10px; min-width: 0; }
+  .snd-key span { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--muted); }
+  .snd-key em { font-style: normal; font-weight: 600; color: var(--frost); }
+  .snd-key.hot em { color: #ffb38a; } .snd-key b { font: 700 20px/1.15 "Space Grotesk", "Public Sans", sans-serif; }
+  .snd-key small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .snd-key.hot { background: #2a1610; border-color: #e4572e; } .snd-key.hot small { color: #f5c9b5; }
+  .snd-hazard { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+  .snd-hazard b { padding: 4px 10px; border-radius: 6px; background: #111a2b; color: var(--c); box-shadow: inset 0 0 0 1.5px var(--c); font: 700 13px "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .05em; }
+  .snd-tables { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font: 11.5px/1.4 "IBM Plex Mono", ui-monospace, monospace; }
+  .snd-tables section { border: 1px solid #1b2740; border-radius: 10px; padding: 7px 10px; background: var(--panel); min-width: 0; }
+  .snd-tables section.wide { grid-column: 1 / -1; }
+  .snd-tables table { width: 100%; border-collapse: collapse; }
+  .snd-tables th { color: var(--muted); font-weight: 600; text-align: right; padding: 0 0 2px 6px; } .snd-tables td { text-align: right; padding: 0 0 0 6px; }
+  .snd-tables th:first-child, .snd-tables td:first-child { text-align: left; color: var(--muted); padding-left: 0; }
+  .snd-tables dl { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin: 4px 0 0; } .snd-tables section > dl:first-child { margin-top: 0; }
+  .snd-tables dt { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .snd-tables dd { margin: 0; text-align: right; white-space: nowrap; }
+  /* Too small for one view (a phone, a short window): the parts stack and the box scrolls. */
+  @media (max-width: 1100px), (max-height: 700px) {
+    .snd-over { align-items: flex-start; overflow: auto; }
+    .snd-box { height: auto; }
+    .snd-body { display: flex; flex-direction: column; }
+    .snd-skew { height: auto; width: 100%; max-width: 640px; align-self: center; }
+    .snd-hodo { flex: none; aspect-ratio: 640 / 540; width: 100%; max-width: 640px; align-self: center; }
+    .snd-keys { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+    .snd-tables { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  }`;
 
-let over = null;
-export function closeSounding() { over?.remove(); over = null; }
+let over = null, closing = null;
+export function closeSounding() { over?.remove(); over = null; const done = closing; closing = null; done?.(); }
 
-// Opens the panel with a title, shows `load()`'s sounding in it when that arrives (a note says what failed if it
-// does not). note(sounding): the line under the title.
-export async function openSounding({ title, load, note = () => '' }) {
+// A canvas drawn at its size on the screen (sharp on any display), redrawn when the box changes size.
+function fit(canvas, draw) {
+  const box = canvas.parentElement, ratio = window.devicePixelRatio || 1;
+  const paint = () => { const { width, height } = box.getBoundingClientRect(); if (width < 10 || height < 10) return; canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio); canvas.dpr = ratio; draw(canvas); };
+  new ResizeObserver(paint).observe(box);
+  paint();
+}
+
+// Opens the view with a title, shows `load()`'s sounding in it when that arrives (a note says what failed if it
+// does not). note(sounding): the line under the title. onClose: called once when it closes.
+export async function openSounding({ title, load, note = () => '', onClose = null }) {
   closeSounding();
   if (!document.getElementById('sndStyle')) { const style = document.createElement('style'); style.id = 'sndStyle'; style.textContent = STYLE; document.head.append(style); }
   const mine = over = document.createElement('div');
+  closing = onClose;
   over.className = 'snd-over';
-  over.innerHTML = `<div class="snd-box" role="dialog" aria-label="Sounding"><header><div><strong></strong><br /><small>Loading…</small></div><button type="button">Close</button></header>
-    <div class="snd-grid"><canvas width="640" height="620"></canvas><div class="snd-side"><canvas width="640" height="540"></canvas><div class="snd-tables"></div></div></div></div>`;
+  over.innerHTML = `<div class="snd-box" role="dialog" aria-modal="true" aria-labelledby="sndTitle"><header><div><strong id="sndTitle"></strong><small>Loading…</small></div><div class="snd-actions"><span class="snd-hz"></span><button type="button">Close</button></div></header>
+    <div class="snd-body"><div class="snd-skew"><canvas aria-label="Skew-T diagram"></canvas></div><div class="snd-side"><div class="snd-hodo"><canvas aria-label="Hodograph"></canvas></div><div class="snd-keys"></div><div class="snd-tables"></div></div></div></div>`;
   over.querySelector('strong').textContent = title;
-  over.querySelector('button').addEventListener('click', closeSounding);
+  const close = over.querySelector('header button');
+  close.addEventListener('click', closeSounding);
   over.addEventListener('click', event => { if (event.target === mine) closeSounding(); });
-  const onKey = event => { if (event.key === 'Escape') { closeSounding(); removeEventListener('keydown', onKey); } };
+  const onKey = event => { if (event.key === 'Escape' && over === mine) closeSounding(); if (over !== mine) removeEventListener('keydown', onKey); };
   addEventListener('keydown', onKey);
   document.body.append(over);
+  close.focus();
   try {
-    const sounding = await load();
+    const sounding = cleanSounding(await load());
     if (over !== mine) return;
+    if (sounding.profile.length < 2) throw new Error('empty');
     const [skewT, hodograph] = mine.querySelectorAll('canvas');
-    drawSounding(skewT, sounding); drawHodograph(hodograph, sounding);
-    mine.querySelector('small').textContent = note(sounding);
+    fit(skewT, c => drawSounding(c, sounding)); fit(hodograph, c => drawHodograph(c, sounding));
+    const surface = sounding.context?.surface;
+    mine.querySelector('header small').textContent = [surface && finite(surface.temperatureF) ? `${n(surface.temperatureF)}°F / ${n(surface.dewpointF)}°F at the ground` : '', note(sounding)].filter(Boolean).join(' · ');
+    mine.querySelector('.snd-hz').innerHTML = hazardLine(sounding);
+    mine.querySelector('.snd-keys').innerHTML = keyNumbers(sounding);
     mine.querySelector('.snd-tables').innerHTML = soundingTables(sounding);
-  } catch { if (over === mine) mine.querySelector('small').textContent = 'No sounding is kept for this point and time.'; }
+  } catch { if (over === mine) mine.querySelector('header small').textContent = 'No sounding is kept for this point and time.'; }
 }

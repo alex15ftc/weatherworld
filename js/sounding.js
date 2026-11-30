@@ -209,7 +209,9 @@ const SKEW_C=60;
 // dewpoint green, wet-bulb thin cyan, parcels dashed, the 0 and -20 C isotherms picked out,
 // heights above ground down the left, parcel levels on the right, wind barbs outside.
 export function drawSounding(canvas, sounding) {
-  const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height, profile=sounding.profile, p=sounding.params;
+  // (canvas.dpr: device pixels per drawing pixel, set by a page that sizes the canvas for a sharp screen)
+  const ctx=canvas.getContext('2d'), dpr=canvas.dpr??1, w=canvas.width/dpr, h=canvas.height/dpr, profile=sounding.profile, p=sounding.params;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,w,h); ctx.fillStyle='#05080d';ctx.fillRect(0,0,w,h);
   const left=44,right=w-64,top=14,bottom=h-30;
   const y=pr=>bottom-(Math.log(1000)-Math.log(pr))/(Math.log(1000)-Math.log(100))*(bottom-top);
@@ -225,8 +227,10 @@ export function drawSounding(canvas, sounding) {
   for(const t of [0,-20]){ctx.beginPath();ctx.moveTo(x(t,1000),y(1000));ctx.lineTo(x(t,100),y(100));ctx.stroke();}
   ctx.restore();
   drawPressureLines(ctx,y,left,right);
-  drawProfile(ctx,profile.map(r=>({p:r.p,t:Math.min(r.t,Math.max(r.td,wetBulbApprox(r.t,r.rh)))})),'t','#22d3ee',1.1,x,y);
-  drawProfile(ctx,profile,'td','#3ddc64',2.6,x,y);
+  // (sounding.tdTopP: a page may stop the moisture traces at the tropopause, where a balloon's humidity reads nothing)
+  const moist=profile.filter(r=>!(r.p<(sounding.tdTopP??0)));
+  drawProfile(ctx,moist.map(r=>({p:r.p,t:Math.min(r.t,Math.max(r.td,wetBulbApprox(r.t,r.rh)))})),'t','#22d3ee',1.1,x,y);
+  drawProfile(ctx,moist,'td','#3ddc64',2.6,x,y);
   drawProfile(ctx,profile,'t','#ff4d4d',2.6,x,y);
   ctx.setLineDash([6,5]);
   if(sounding.muParcel?.length>1&&p.mucape>p.mlcape+100)drawProfile(ctx,sounding.muParcel,'t','#fbbf24',1.5,x,y);
@@ -273,7 +277,8 @@ export function drawHodograph(canvas, sounding){
  // Storm motion as the storm engine computes it, where the server supplies it; the sounding's own otherwise.
  const engine=sounding.engineMotion, p=sounding.params, profile=sounding.profile;
  const motion=engine?{right:engine.right,left:engine.left,mean:engine.ordinary}:{right:p.stormMotion.right,left:p.stormMotion.left,mean:p.meanWind};
- const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+ const ctx=canvas.getContext('2d'),dpr=canvas.dpr??1,w=canvas.width/dpr,h=canvas.height/dpr;
+ ctx.setTransform(dpr,0,0,dpr,0,0);
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#05080d';ctx.fillRect(0,0,w,h);
  const ground=profile[0].heightM, top=Math.min(12000,profile.at(-1).heightM-ground), points=[];
  for(let z=0;z<=top+1;z+=250){const wind=windAtAgl(profile,z,ground);points.push({z,u:wind.u,v:wind.v});}
@@ -574,7 +579,22 @@ function drawMoistAdiabats(ctx,x,y){ctx.lineWidth=.7;ctx.strokeStyle='rgba(90,19
 function drawMixingRatio(ctx,x,y){ctx.lineWidth=.7;ctx.setLineDash([4,5]);ctx.strokeStyle='rgba(80,208,107,.18)';for(const grams of [.4,1,2,4,8,12,16,20]){ctx.beginPath();let started=false;for(let p=1000;p>=400;p-=10){const e=(grams/1000)*p/(EPS+grams/1000),td=dewpointFromVaporPressure(e),px=x(td,p),py=y(p);started?ctx.lineTo(px,py):ctx.moveTo(px,py);started=true}ctx.stroke()}ctx.setLineDash([]);}
 function drawIsotherms(ctx,x,y){ctx.strokeStyle='rgba(150,160,175,.2)';ctx.lineWidth=.8;for(let t=-80;t<=50;t+=10){ctx.beginPath();ctx.moveTo(x(t,1000),y(1000));ctx.lineTo(x(t,100),y(100));ctx.stroke();}}
 function drawPressureLines(ctx,y,left,right){ctx.strokeStyle='#2d3948';ctx.lineWidth=1;for(const p of [1000,900,800,700,600,500,400,300,250,200,150,100]){ctx.beginPath();ctx.moveTo(left,y(p));ctx.lineTo(right,y(p));ctx.stroke();}}
-function drawCAPEAndCIN(ctx,s,x,y){for(let i=0;i<s.profile.length-1;i++){const e1=s.profile[i],e2=s.profile[i+1],p1=s.parcel[i],p2=s.parcel[i+1];const positive=(p1.t-e1.t+p2.t-e2.t)>0;ctx.fillStyle=positive?'rgba(239,68,68,.22)':'rgba(59,130,246,.18)';ctx.beginPath();ctx.moveTo(x(e1.t,e1.p),y(e1.p));ctx.lineTo(x(p1.t,p1.p),y(p1.p));ctx.lineTo(x(p2.t,p2.p),y(p2.p));ctx.lineTo(x(e2.t,e2.p),y(e2.p));ctx.closePath();ctx.fill();}}
+// The parcel's buoyancy as SPC's soundings shade it: CAPE (red) between the parcel's LFC and EL, CIN (blue) only
+// below the LFC; a parcel with no LFC has no CAPE to shade and its CIN is not shaded either (the whole column
+// would be blue). Rows are paired with the parcel by pressure, so a parcel that starts above the ground still lines up.
+function drawCAPEAndCIN(ctx,s,x,y){
+ const pa=s.params??{},lfc=Number.isFinite(pa.lfcM)?pressureAtHeight(s.profile,pa.lfcM):NaN,el=Number.isFinite(pa.elM)?pressureAtHeight(s.profile,pa.elM):NaN;
+ if(!Number.isFinite(lfc))return;
+ const parcelAt=new Map((s.parcel??[]).map(q=>[Math.round(q.p*10),q]));
+ for(let i=0;i<s.profile.length-1;i++){
+  const e1=s.profile[i],e2=s.profile[i+1],p1=parcelAt.get(Math.round(e1.p*10)),p2=parcelAt.get(Math.round(e2.p*10));
+  if(!p1||!p2)continue;
+  const mid=Math.sqrt(e1.p*e2.p),positive=(p1.t-e1.t+p2.t-e2.t)>0;
+  const shown=positive?mid<=lfc+1&&(!Number.isFinite(el)||mid>=el-1):mid>lfc;
+  if(!shown)continue;
+  ctx.fillStyle=positive?'rgba(239,68,68,.26)':'rgba(59,130,246,.2)';ctx.beginPath();ctx.moveTo(x(e1.t,e1.p),y(e1.p));ctx.lineTo(x(p1.t,p1.p),y(p1.p));ctx.lineTo(x(p2.t,p2.p),y(p2.p));ctx.lineTo(x(e2.t,e2.p),y(e2.p));ctx.closePath();ctx.fill();
+ }
+}
 function drawProfile(ctx,rows,key,color,width,x,y){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();rows.forEach((r,i)=>{const px=x(r[key],r.p),py=y(r.p);i?ctx.lineTo(px,py):ctx.moveTo(px,py)});ctx.stroke();}
 function vectorDirection(vector){
  // The direction it comes from, as winds and storm motions are quoted.

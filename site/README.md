@@ -9,11 +9,11 @@ The engine serves one public website (`server/index.js`, addresses in `server/Si
 | `/watches`, `/discussions` | `products.html` | Lists from `/api/products/feed` |
 | `/warnings` | `warnings.html` | Map and list from `/api/warnings/active`; choosing one zooms to it and shows its details (`#key` in the address) |
 | `/watch/N`, `/md/N` | `product.html` | One watch or mesoscale discussion |
-| `/analysis` (also `/index.html`) | `index.html` | Mesoanalysis and soundings |
+| `/analysis` (also `/index.html`) | `index.html` | Ingredients map (mesoanalysis) and soundings |
 | `/synoptic` | `synoptic.html` | Large-scale charts (analysis), drawn as model charts are; `?share=1` is the picture view |
 | `/days`, `/day/<id>` | `days.html` | Day summaries: the forecast and what happened, as two pictures for posting. The public sees saved days; an admin sees recent days and saves them (`server/DayArchive.js`) |
-| `/models` (also `/models.html`) | `models.html` | Short range runs and the outlook ensemble, on the game map |
-| `/models/large-scale` | `synoptic.html` | A short range run across the whole large-scale model (`?run=<init hour>`) |
+| `/models` (also `/models.html`) | `models.html` | Short range runs and the outlook ensemble, on the game map (the short range model's large-scale view was taken away on 2026-11-30) |
+| `/models/long-range` | `synoptic.html` | The 7-day model across the whole large-scale model (`?run=<init hour>`) |
 | `/day/<id>/analysis`, `/day/<id>/synoptic` | `index.html`, `synoptic.html` | A day's replay on the mesoanalysis and large-scale pages: the hours `server/ReplayArchive.js` kept |
 | `/chasers` | `chasers.html` | Chaser network |
 | `/about` | `about.html` | What the site is, the clock, image use |
@@ -34,19 +34,26 @@ Change the menu or footer here, once. A new page needs a row in `server/SitePage
 
 ## Look
 
-`css/site.css` holds the look; the reasons are in `ai_state/TECH_DECISIONS.md` (2026-11-12, site design).
+`css/site.css` holds the look, "Storm Glass", shared with the game's weather screen (`roblox/Client/Modules/
+Products/Ui.luau`); the reasons are in `ai_state/TECH_DECISIONS.md` (2026-11-29).
 
-- `body.doc`: document pages. Light by default, dark when the reader's system is; square corners; rules and
-  tables, not boxes. Colour is kept for hazards (`.tag--HIGH`, `.tag--tornado`, ...), and a hazard's name is
-  always written beside its colour.
-- The map tools (mesoanalysis, synoptic charts, models) are document pages too: a controls column (`.bench__side`,
-  `.group`) beside a chart (`.chart`). The charts are drawn dark (their colours are chosen for a dark ground) and
-  framed like any figure; the sounding sits on a dark `.instrument` block.
-- `body.app` (engine status) and `body.tool` (chasers) still have their own dark layouts and take only the header.
-- The header's sections with their own pages (Outlooks, Mesoanalysis, Models) open a menu on hover or keyboard
-  focus; on a phone the pages are listed under the section. The strip above it holds the world's clock.
-- Type: Public Sans for text, IBM Plex Mono for bulletins and times; both are in `fonts/` (SIL Open Font
-  License), so nothing is fetched from another site.
+- `body.doc`: every document page, dark. A night ground, glass panels (`.panel`, `.card`, `.group`), one cool accent
+  for what is chosen or the next thing to do (`.btn--go`: one a panel), amber only to mark a forecast
+  (`.forecast-tag`). Colour is otherwise the weather's (`.tag--HIGH`, `.tag--tornado`, ...), with its name beside it.
+  Buttons are at least 44 px high; on/off choices are switches (a checkbox inside a `.group label` is drawn as one).
+- The menu has six items: Today, Outlooks, Alerts (warnings, watches, discussions), Analysis, Models, Chasers;
+  About is in the footer. The strip above it holds the world's clock and the admin sign-in.
+- The map tools (ingredients map, upper-air charts, models) have a controls column (`.bench__side`) beside a chart
+  (`.chart`) with a time bar under it (`.timebar`). The ingredients map offers its fields as questions
+  (`js/forecast/fieldQuestions.js`, shared with the game), with every field still in a list.
+- Soundings (balloons, admin points, model points) all open in one view over the page that fits a screen
+  (`js/pages/soundingPanel.js`): skew-T, hodograph, the key numbers in plain words, then the full tables. The
+  column is cleaned before it is drawn (levels without numbers, repeats and out-of-order levels dropped; dewpoint
+  never above the temperature, and not drawn above the tropopause); CAPE is shaded from the LFC to the EL, CIN only
+  below the LFC.
+- `body.app` (engine status) and `body.tool` (chasers) keep their own layouts and take the header and palette.
+- Type: Public Sans for text, Space Grotesk for headings, IBM Plex Mono for bulletins and times; all in `fonts/`
+  (SIL Open Font License), so nothing is fetched from another site.
 
 ## Public and admin views
 
@@ -54,7 +61,7 @@ Some pages show more to an admin. The sign-in is in the top bar of every page an
 the `WEATHER_ADMIN_KEY`, kept in the browser's localStorage so it lasts through deploys and new tabs; signing in or out loads the page again with the new role; a local
 engine with no key treats this machine as admin). The server decides the role on every request.
 
-- Large-scale charts (`/synoptic`, `/models/large-scale`): the chart follows the game map east-west, so the
+- Large-scale charts (`/synoptic`, `/models/long-range`): the chart follows the game map east-west, so the
   box moves north and south; once the chart is dragged or zoomed with the wheel the view holds still and the
   map's box moves through the frames (for everyone; "Map" and "Whole model" follow it again). No page draws
   an arrow for the drift; its speed and the day's aim are told to an admin only (the server leaves them out of a

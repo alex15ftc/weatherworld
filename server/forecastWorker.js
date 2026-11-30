@@ -14,11 +14,11 @@ import { SynopticRuntime } from './SynopticRuntime.js';
 // The mesoanalysis fields of a world (the short range model keeps them each hour).
 const fieldsOf = world => Object.fromEntries(MESOANALYSIS_PARAMETERS.map(parameter => [parameter.key, buildParameterField(world, parameter)]));
 
-// The large-scale model's frame of a run's world (the short range model keeps one every few hours).
+// The large-scale model's frame of a run's world (the long range model keeps one every few hours, for its 7-day page).
 const synopticOf = atmosphere => new SynopticRuntime({ atmosphere }).frame();
 
 // (outlook: a member and its cheap runs, { days, cheap }; shortRange, longRange: one run of that model)
-const RUNS = { outlook: runOutlookMemberSet, mesoscale: runMesoscaleMember, shortRange: (state, member, hours, { onProgress } = {}) => runShortRange(state, { hours, fieldsOf, synopticOf, onProgress }),
+const RUNS = { outlook: runOutlookMemberSet, mesoscale: runMesoscaleMember, shortRange: (state, member, hours, { onProgress } = {}) => runShortRange(state, { hours, fieldsOf, onProgress }),
   longRange: (state, member, hours, { onProgress } = {}) => runLongRange(state, { hours, synopticOf, onProgress }) };
 
 // (A run's world is garbage once it is sent back: collected after a pause, idleCollect.js. Runs of

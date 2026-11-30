@@ -14,8 +14,9 @@
     <button class="site-menu" type="button" aria-expanded="false" aria-controls="siteNav">Menu</button>
     <nav class="site-nav" id="siteNav" aria-label="Site">
       <ul>
+        <li><a href="/" data-match="^/$">Today</a></li>
         <li class="has-menu">
-          <a href="/outlooks" data-match="^/outlooks?(/|$)" aria-haspopup="true">Outlooks</a>
+          <a href="/outlooks" data-match="^/(outlooks?|days?)(/|$)" aria-haspopup="true">Outlooks</a>
           <ul class="site-sub" aria-label="Outlooks">
             <li><a href="/outlook/day1">Day 1 outlook</a></li>
             <li><a href="/outlook/day2">Day 2 outlook</a></li>
@@ -23,26 +24,29 @@
             <li><a href="/days">Past days: forecast and outcome</a></li>
           </ul>
         </li>
-        <li><a href="/watches" data-match="^/watch(es)?(/|$)">Watches</a></li>
-        <li><a href="/discussions" data-match="^/(discussions|md)(/|$)">Discussions</a></li>
-        <li><a href="/warnings" data-match="^/warnings(/|$)">Warnings</a></li>
-        <li class="has-menu site-nav__gap">
-          <a href="/analysis" data-match="^/(analysis|index\.html|synoptic)" aria-haspopup="true">Mesoanalysis</a>
-          <ul class="site-sub" aria-label="Mesoanalysis">
-            <li><a href="/analysis">Surface analysis</a></li>
-            <li><a href="/synoptic">Synoptic charts</a></li>
+        <li class="has-menu">
+          <a href="/warnings" data-match="^/(warnings|watch(es)?|discussions|md)(/|$)" aria-haspopup="true">Alerts</a>
+          <ul class="site-sub" aria-label="Alerts">
+            <li><a href="/warnings">Warnings</a></li>
+            <li><a href="/watches">Watches</a></li>
+            <li><a href="/discussions">Mesoscale discussions</a></li>
+          </ul>
+        </li>
+        <li class="has-menu">
+          <a href="/analysis" data-match="^/(analysis|index\.html|synoptic)" aria-haspopup="true">Analysis</a>
+          <ul class="site-sub" aria-label="Analysis">
+            <li><a href="/analysis">Ingredients map and soundings</a></li>
+            <li><a href="/synoptic">Upper-air charts</a></li>
           </ul>
         </li>
         <li class="has-menu">
           <a href="/models" data-match="^/models" aria-haspopup="true">Models</a>
           <ul class="site-sub" aria-label="Models">
-            <li><a href="/models">Short range and ensemble</a></li>
-            <li><a href="/models/large-scale">Large-scale view</a></li>
-            <li><a href="/models/long-range">Long range (7 days)</a></li>
+            <li><a href="/models">Next 18 hours and ensemble</a></li>
+            <li><a href="/models/long-range">7 days</a></li>
           </ul>
         </li>
-        <li class="site-nav__gap"><a href="/chasers" data-match="^/chasers">Chasers</a></li>
-        <li><a href="/about" data-match="^/about">About</a></li>
+        <li><a href="/chasers" data-match="^/chasers">Chasers</a></li>
       </ul>
     </nav>
   </div>

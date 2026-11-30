@@ -10,10 +10,12 @@
 --             (StormHostService).
 --   snapshot  ServerStorage.WorldData.ProductSnapshot (scripts/export-product-snapshot.mjs).
 --
--- A radar product (a site's tilt radar.site.<ID>.<product>.<T>, or a mosaic radar.mosaic.<kind>)
--- is fetched the first time a player asks for it, and kept up to date while some player has asked
+-- A radar product (a site's tilt radar.site.<ID>.<product>.<T>, or a mosaic radar.mosaic.<kind>), and a
+-- mesoanalysis field (analysis.<key>, server/GameFields.js), is fetched the first time a player asks for it, and kept up to date while some player has asked
 -- for it in the last SITE_KEEP_SECONDS. An earlier scan of one (<id>.h<seconds>, for a loop) never
--- changes: it is fetched once and let go when no longer asked for.
+-- changes: it is fetched once and let go when no longer asked for. So is a model run's hour
+-- (model.<short|long>.<init>.<key>.f<hour>), while the run index (model.short, model.long) the place holds
+-- lists that run.
 --
 -- The storm reports and damage surveys (reports.*, survey.*) are also handed to ReportArchive,
 -- which keeps the finished days in a DataStore; a report product the weather server no longer
@@ -58,9 +60,14 @@ local function onDemand(id: string): boolean
 		or string.match(id, "^radar%.mosaic%.[%w]+[%.%w]*$") ~= nil
 		or string.match(id, "^radar%.rotation%.[%w]+$") ~= nil
 		or string.match(id, "^satellite%.[%w]+[%.%w]*$") ~= nil
+		or (id ~= "analysis.index" and string.match(id, "^analysis%.[%w]+[%.%w]*$") ~= nil)
+		or string.match(id, "^model%.%a+%.%d+%.[%w]+%.f%d+$") ~= nil
+end
+local function isModelHour(id: string): boolean
+	return string.match(id, "^model%.%a+%.%d+%.[%w]+%.f%d+$") ~= nil
 end
 local function isFrame(id: string): boolean
-	return onDemand(id) and string.match(id, "%.h%d+$") ~= nil
+	return onDemand(id) and (string.match(id, "%.h%d+$") ~= nil or isModelHour(id))
 end
 local siteAsked: { [string]: number } = {} -- site product id -> when a player last asked for it
 local fetchOnDemand: ((id: string) -> ())? = nil -- set by the http source
@@ -93,6 +100,11 @@ end
 -- An earlier scan (<loop>.h<seconds>) is asked of the weather server only while the newest product
 -- of its loop, held here, lists it (its `loop`: {"id":"<loop>.h<seconds>",...}).
 local function frameListed(id: string): boolean
+	local model, init = string.match(id, "^model%.(%a+)%.(%d+)%.")
+	if model and init then
+		local index = products[`model.{model}`]
+		return index ~= nil and string.find(index.text, `"initHourUtc":{init},`, 1, true) ~= nil
+	end
 	local base = string.match(id, "^(.+)%.h%d+$")
 	local held = if base then products[base] else nil
 	return held ~= nil and string.find(held.text, `"id":"{id}"`, 1, true) ~= nil
