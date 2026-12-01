@@ -1629,8 +1629,8 @@ do
 	showTime()
 
 	-- the views (this player's own: attributes set here stay on this client)
-	local function switch(text: string, attribute: string, y: number): TextButton
-		local b = button(box, "", 14, y, 200, 30)
+	local function switch(text: string, attribute: string, x: number, y: number, w: number): TextButton
+		local b = button(box, "", x, y, w, 30)
 		b.TextSize = 13
 		local function show()
 			local on = lab ~= nil and lab:GetAttribute(attribute) == true
@@ -1646,7 +1646,7 @@ do
 		show()
 		return b
 	end
-	switch("Damage path", "PaintPath", 110)
+	switch("Damage path", "PaintPath", 14, 110, 200)
 	local clear = button(box, "Clear path", 222, 110, 94, 30)
 	clear.TextSize = 12
 	clear.MouseButton1Click:Connect(function()
@@ -1655,7 +1655,9 @@ do
 			(settingRemote :: RemoteEvent):FireServer("ClearPath")
 		end
 	end)
-	switch("Windfield maps", "WindPanels", 148)
+	switch("Windfield maps", "WindPanels", 14, 148, 147)
+	-- (2026-12-01, the owner) the wind particles carried round the tornado: hidden unless turned on here
+	switch("Wind particles", "WindParticles", 169, 148, 147)
 
 	-- (2026-12-01, the owner) Cinematic mode: the storm lab's free camera (its FreeCam attribute: WASD, E/Q, right-drag
 	-- to look, Shift faster, the wheel for speed) with every screen UI hidden - this player's ScreenGuis, the top bar's
