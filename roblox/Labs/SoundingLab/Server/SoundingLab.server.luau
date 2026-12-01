@@ -168,6 +168,10 @@ end)
 settingRemote.OnServerEvent:Connect(function(_player: Player, name: any, value: any)
 	if name == "TimeOfDay" and type(value) == "number" and value == value then
 		folder:SetAttribute("TimeOfDay", if value < 0 then -1 else math.clamp(value, 0, 24))
+	elseif name == "ClearStorm" then
+		-- (Clear lab: the storm lab ends its storm, wipes the path and rebuilds the towns - Windfield.server)
+		folder:SetAttribute("ClearStorm", ((folder:GetAttribute("ClearStorm") :: number?) or 0) + 1)
+		statusRemote:FireAllClients("The lab was cleared: no storm until the next Spawn.")
 	elseif name == "ClearPath" then
 		-- (the storm lab's damage path, PathField: counted up, it wipes it)
 		folder:SetAttribute("ClearPath", ((folder:GetAttribute("ClearPath") :: number?) or 0) + 1)

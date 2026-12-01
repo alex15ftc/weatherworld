@@ -10,6 +10,9 @@
 	                  -9999 for missing
 	  Plain CSV       6 columns as SHARPpy's, or 5: PRES, TEMP, DWPT, WDIR, WSPD (knots); the website's CSV
 	                  export (# comment lines, a header) reads as this
+	  Iowa Mesonet    the RAOB archive's CSV (mesonet.agron.iastate.edu/archive/raob): a header row naming its
+	                  columns (pressure_mb, tmpc, dwpc, drct, speed_kts), "M" for missing; any CSV whose header names
+	                  its columns that way (or pres/temp/dwpt/sknt) reads by the header (2026-12-01)
 	  High Risk JSON  the website's sounding file (js/forecast/soundingExport.js: format "high-risk-sounding",
 	                  `levels` of {p, heightM, t, td, dir, spd}, null where missing) - also what a share code
 	                  brings back from the engine (server/ShareCodes.js)
@@ -105,6 +108,54 @@ local function delimited(lines: { string }): { Raw }
 	return out
 end
 
+-- (2026-12-01) A CSV whose first row names its columns: read by the names (the Iowa Mesonet's RAOB archive, and
+-- others). nil if the header doesn't name a pressure and a temperature.
+local NAMES = {
+	p = { "pressure_mb", "pres", "pressure", "p", "pres_hpa", "pressure_hpa" },
+	t = { "tmpc", "temp", "temperature", "t", "temp_c" },
+	td = { "dwpc", "dwpt", "dewpoint", "td", "dwpt_c", "dewpoint_c" },
+	dir = { "drct", "wdir", "dir", "direction" },
+	kt = { "speed_kts", "sknt", "wspd", "speed", "spd" },
+}
+local function headed(lines: { string }): { Raw }?
+	for n, line in lines do
+		local cells = {}
+		for cell in (line .. ","):gmatch("([^,]*),") do
+			table.insert(cells, (cell:gsub("^%s+", ""):gsub("%s+$", "")):lower())
+		end
+		local col: { [string]: number } = {}
+		for key, names in NAMES do
+			for i, c in cells do
+				if table.find(names, c) and not col[key] then
+					col[key] = i
+				end
+			end
+		end
+		if col.p and col.t then
+			local out: { Raw } = {}
+			for k = n + 1, #lines do
+				local row = {}
+				for cell in (lines[k] .. ","):gmatch("([^,]*),") do
+					table.insert(row, cell)
+				end
+				local p = num(row[col.p])
+				if p and p > 50 and p < 1100 then
+					local function at(key: string): number?
+						local i = col[key]
+						return if i then num(row[i]) else nil
+					end
+					table.insert(out, { p = p, t = at("t"), td = at("td"), dir = at("dir"), kt = at("kt") })
+				end
+			end
+			return out
+		end
+		if n >= 10 then
+			break
+		end
+	end
+	return nil
+end
+
 -- The High Risk sounding file's levels (read with patterns: no JSON library needed, so lune can test it).
 local function highRisk(text: string): { Raw }
 	local out: { Raw } = {}
@@ -138,12 +189,29 @@ function Parse.text(text: string): ({ { number } }?, string)
 	elseif text:find("PRES%s+HGHT%s+TEMP%s+DWPT") then
 		raws, kind = wyoming(lines), "Wyoming"
 	else
-		raws, kind = delimited(lines), if text:find("%%RAW%%") then "SHARPpy" else "CSV"
+		local byHeader = if text:find("%%RAW%%") then nil else headed(lines)
+		if byHeader then
+			raws, kind = byHeader, if text:find("pressure_mb") then "Iowa Mesonet" else "CSV"
+		else
+			raws, kind = delimited(lines), if text:find("%%RAW%%") then "SHARPpy" else "CSV"
+		end
 	end
 	-- surface first, pressure falling, to 100 hPa; a level needs T and Td
 	table.sort(raws, function(a, b)
 		return a.p > b.p
 	end)
+	-- (2026-12-01) every level's wind, those with no temperature too: many soundings give their winds at their own
+	-- heights (the Iowa Mesonet's wind levels), apart from the temperature's
+	local winds: { { number } } = {} -- { p, u, v }, pressure falling
+	for _, r in raws do
+		if r.dir and r.kt and r.p >= 100 then
+			local s, a = r.kt * KT, math.rad(r.dir)
+			local w = winds[#winds]
+			if not w or r.p < w[1] - 0.05 then
+				table.insert(winds, { r.p, -s * math.sin(a), -s * math.cos(a) })
+			end
+		end
+	end
 	local kept: { Raw } = {}
 	local last = math.huge
 	for _, r in raws do
@@ -173,42 +241,31 @@ function Parse.text(text: string): ({ { number } }?, string)
 	if kept[#kept].p > 300 then
 		return nil, string.format("The data stops at %.0f hPa; it needs to reach 300 hPa or higher.", kept[#kept].p)
 	end
-	-- winds: {u, v} where known, filled in between in log-pressure
-	local us: { number? }, vs: { number? } = {}, {}
-	for i, r in kept do
-		if r.dir and r.kt then
-			local s, a = r.kt * KT, math.rad(r.dir)
-			us[i], vs[i] = -s * math.sin(a), -s * math.cos(a)
-		end
-	end
-	local known = {}
-	for i = 1, #kept do
-		if us[i] then
-			table.insert(known, i)
-		end
-	end
-	if #known == 0 then
+	-- winds: each level's own, else interpolated in log-pressure between the winds round it (any level's)
+	if #winds == 0 then
 		return nil, "No winds found (direction and speed in knots)."
 	end
 	local rows: { { number } } = table.create(#kept)
-	for i, r in kept do
-		local u, v = us[i], vs[i]
-		if not u then
-			local lo, hi = nil :: number?, nil :: number?
-			for _, k in known do
-				if k < i then
-					lo = k
-				elseif k > i and not hi then
-					hi = k
+	for _, r in kept do
+		local u, v
+		if r.dir and r.kt then
+			local s, a = r.kt * KT, math.rad(r.dir)
+			u, v = -s * math.sin(a), -s * math.cos(a)
+		else
+			local lo, hi = nil, nil
+			for _, w in winds do
+				if w[1] >= r.p then
+					lo = w
+				elseif not hi then
+					hi = w
 				end
 			end
 			if lo and hi then
-				local x = math.log(kept[lo].p / r.p) / math.log(kept[lo].p / kept[hi].p)
-				u = (us[lo] :: number) + x * ((us[hi] :: number) - (us[lo] :: number))
-				v = (vs[lo] :: number) + x * ((vs[hi] :: number) - (vs[lo] :: number))
+				local x = math.log(lo[1] / r.p) / math.log(lo[1] / hi[1])
+				u, v = lo[2] + x * (hi[2] - lo[2]), lo[3] + x * (hi[3] - lo[3])
 			else
-				local k = (lo or hi) :: number
-				u, v = us[k], vs[k]
+				local w = (lo or hi) :: { number }
+				u, v = w[2], w[3]
 			end
 		end
 		table.insert(rows, { r.p, r.t :: number, math.min(r.td :: number, r.t :: number), u :: number, v :: number })

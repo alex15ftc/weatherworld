@@ -1402,6 +1402,14 @@ do
 	local settingRemote = ReplicatedStorage:WaitForChild("SoundingLabSetting", 10) :: RemoteEvent?
 	local lab = workspace:FindFirstChild("TornadoWindfield")
 	local settingsButton = button(gui, "Settings", if hubButton.Visible then 254 else 150, 10, 96, 36)
+	-- (2026-12-01, the owner) Clear lab: the storm running ends, its damage path goes and the towns are rebuilt
+	-- (the server's: for everyone); the lab stays clear until the next Spawn
+	local clearLab = button(gui, "Clear lab", (if hubButton.Visible then 254 else 150) + 106, 10, 96, 36)
+	clearLab.MouseButton1Click:Connect(function()
+		if settingRemote then
+			(settingRemote :: RemoteEvent):FireServer("ClearStorm")
+		end
+	end)
 	local box = make("Frame", {
 		Position = UDim2.fromOffset(12, 54),
 		Size = UDim2.fromOffset(330, 214),
