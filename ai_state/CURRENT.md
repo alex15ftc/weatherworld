@@ -56,9 +56,10 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   vorticity); both off at first. Fixed: the lab's soundings showed no LFC/EL/CAPE for the surface parcel (Analysis:
   MetPy-style LFC/EL); wind sliders stop at each height's observed extremes (`Controls.WIND_MAX`; maxed winds gave
   ~150 mph storm motion, correct for that profile). The ground wind has secondary vortices round broad, violent
-  tornadoes, and damage uses `GroundWind.gust` (their share averaged over 3 s). Known: woods are placed at random,
-  not along the creeks; the land and path can step or shimmer seen from far off (next: path on the land's own
-  triangles, more lift with distance, a plainer material); next after that, endless land streamed round the storm.
+  tornadoes, and damage uses `GroundWind.gust` (their share averaged over 3 s). Land tiles have skirts and a
+  sheet under them (no sky through cracks); the path is drawn at full detail; a new storm clears the path; debris
+  costs the server ~10% (was ~60%). Known: woods are placed at random, not along the creeks. Next: endless land
+  streamed round the storm (procedural towns and creeks; re-centring or a ~25 km track cap), then radar.
 - Soundings in the game (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it): `server/GameSoundings.js`
   serves `sounding.upper` (the balloon sites, named after the nearest bigger town), `sounding.upper.<site>.r<hour>` and
   `sounding.short.<init>.f<h>.<x>.<y>` (map miles) through GameProducts, cleaned as the website cleans them
