@@ -15,7 +15,8 @@
 	  Spawn storm      sends the sounding to the server, which plans the storm lab's next storm in it.
 	  Import           a share code from the website's sounding view ("Send to the game": the server fetches it,
 	                   SoundingLabImport) or pasted text: Wyoming, SPC/SHARPpy, CSV or the High Risk JSON file.
-	  Hub              back to the High Risk hub (Shared/Places), in the Lab place only.
+	  Back to the hub  in the Lab place, the Roblox menu's Reset button (ResetButtonCallback: the Lab has no
+	                   character to reset) takes the player back to the High Risk hub (Shared/Places).
 
 	(2026-11-30) Styled as "Storm Glass", the website's look (roblox/Client/Modules/Products/Ui.luau): dark glass
 	panels with a soft edge, buttons with an edge, the accent for the one main action, mono headings. The
@@ -24,7 +25,11 @@
 	The diagrams' backgrounds are drawn once into EditableImages (frames if one can't be made); the profile
 	lines are pooled frames.
 
-	Toggle with the "Sounding Lab" button or the K key.
+	Toggle with the "Sounding Lab" icon or the K key.
+
+	(2026-12-01, the owner: "the UI less invasive") The Sounding Lab, Settings and Clear lab buttons are TopbarPlus
+	icons in Roblox's own top bar (ReplicatedStorage.Packages.topbarplus; plain buttons if it is missing). Settings
+	has a cinematic mode: the storm lab's free camera (its FreeCam attribute) with every screen UI hidden; C leaves it.
 ]]
 
 local AssetService = game:GetService("AssetService")
@@ -315,12 +320,76 @@ end
 -- ─── the window ──────────────────────────────────────────────────────────────
 local gui = make("ScreenGui", { Name = "SoundingLab", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 20 }, player:WaitForChild("PlayerGui"))
 
-local toggle = button(gui, "Sounding Lab", 12, 10, 130, 36) -- (top left: the storm lab's damage survey sits top right)
--- back to the hub, in the Lab place only (Shared/Places)
+-- the place this is (Shared/Places): the Lab, or a test copy without it
 local placesModule = Shared:FindFirstChild("Places")
 local Places = if placesModule and placesModule:IsA("ModuleScript") then require(placesModule) :: any else nil
-local hubButton = button(gui, "◀  Hub", 150, 10, 96, 36)
-hubButton.Visible = Places ~= nil and Places.here() == "lab"
+local inLab = Places ~= nil and Places.here() == "lab"
+
+-- ─── the top bar ─────────────────────────────────────────────────────────────
+-- (2026-12-01) TopbarPlus icons in Roblox's top bar; if the package isn't there, plain buttons along the top left
+local Icon: any = nil
+do
+	local packages = ReplicatedStorage:FindFirstChild("Packages")
+	local iconModule = packages and packages:WaitForChild("topbarplus", 10)
+	if iconModule and iconModule:IsA("ModuleScript") then
+		local ok, mod = pcall(require, iconModule)
+		if ok then
+			Icon = mod
+		else
+			warn("[SoundingLab] TopbarPlus failed to load: " .. tostring(mod))
+		end
+	end
+end
+local fallbackX = 12
+local function fallbackButton(text: string): TextButton
+	local w = 24 + 8 * #text
+	local b = button(gui, text, fallbackX, 10, w, 36)
+	fallbackX += w + 8
+	return b
+end
+-- A toggle in the top bar. `changed` hears every turn on or off (a click, or the setter returned).
+local function topToggle(text: string, order: number, changed: (boolean) -> ()): (boolean) -> ()
+	if Icon then
+		local icon = Icon.new():setLabel(text):setOrder(order)
+		icon.toggled:Connect(function(on: boolean)
+			changed(on)
+		end)
+		return function(on: boolean)
+			if on then
+				icon:select()
+			else
+				icon:deselect()
+			end
+		end
+	end
+	local b = fallbackButton(text)
+	local state = false
+	local function set(on: boolean)
+		if on == state then
+			return
+		end
+		state = on
+		b.BackgroundColor3 = if on then C.buttonOn else C.button
+		local stroke = b:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Color = if on then C.accent else C.line
+		end
+		changed(on)
+	end
+	b.MouseButton1Click:Connect(function()
+		set(not state)
+	end)
+	return set
+end
+-- A one-click action in the top bar.
+local function topAction(text: string, order: number, act: () -> ())
+	if Icon then
+		local icon = Icon.new():setLabel(text):setOrder(order):oneClick(true)
+		icon.selected:Connect(act)
+		return
+	end
+	fallbackButton(text).MouseButton1Click:Connect(act)
+end
 
 local panel = make("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1349,13 +1418,11 @@ codeBox.FocusLost:Connect(function(enter: boolean)
 	end
 end)
 
+local labIcon = topToggle("Sounding Lab", 1, function(on: boolean)
+	panel.Visible = on
+end)
 local function setOpen(open: boolean)
-	panel.Visible = open
-	toggle.BackgroundColor3 = if open then C.buttonOn else C.button
-	local stroke = toggle:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		stroke.Color = if open then C.accent else C.line
-	end
+	labIcon(open)
 end
 -- (2026-11-30) Spawning closes the panel: the storm, the tornado's speeds, the wind readout and the damage survey
 -- (the storm lab's own panels) are what to watch then, and the panel covered them. K or the button opens it again.
@@ -1372,18 +1439,29 @@ if Places and Places.here() == "lab" then
 		setOpen(false)
 	end)
 end
-hubButton.MouseButton1Click:Connect(function()
-	local why = Places and Places.go(Places.HUB)
-	if why then
-		serverNote = why
-		showStatus()
-	else
-		hubButton.Text = "Going..."
-	end
-end)
-toggle.MouseButton1Click:Connect(function()
-	setOpen(not panel.Visible)
-end)
+-- (2026-12-01, the owner: back to the hub from the Roblox menu, not a button) In the Lab the menu's Reset button
+-- goes back to the hub (the Lab has no character for it to reset). SetCore can fail until the core scripts are up.
+if inLab then
+	local back = Instance.new("BindableEvent")
+	back.Event:Connect(function()
+		local why = Places.go(Places.HUB)
+		if why then
+			serverNote = why
+			showStatus()
+			setOpen(true)
+		end
+	end)
+	task.spawn(function()
+		local StarterGui = game:GetService("StarterGui")
+		for _ = 1, 40 do
+			if pcall(StarterGui.SetCore, StarterGui, "ResetButtonCallback", back) then
+				return
+			end
+			task.wait(0.5)
+		end
+		warn("[SoundingLab] couldn't set the Roblox menu's Reset button to go back to the hub")
+	end)
+end
 closeButton.MouseButton1Click:Connect(function()
 	setOpen(false)
 end)
@@ -1401,18 +1479,11 @@ end)
 do
 	local settingRemote = ReplicatedStorage:WaitForChild("SoundingLabSetting", 10) :: RemoteEvent?
 	local lab = workspace:FindFirstChild("TornadoWindfield")
-	local settingsButton = button(gui, "Settings", if hubButton.Visible then 254 else 150, 10, 96, 36)
-	-- (2026-12-01, the owner) Clear lab: the storm running ends, its damage path goes and the towns are rebuilt
-	-- (the server's: for everyone); the lab stays clear until the next Spawn
-	local clearLab = button(gui, "Clear lab", (if hubButton.Visible then 254 else 150) + 106, 10, 96, 36)
-	clearLab.MouseButton1Click:Connect(function()
-		if settingRemote then
-			(settingRemote :: RemoteEvent):FireServer("ClearStorm")
-		end
-	end)
+	local StarterGui = game:GetService("StarterGui")
+	local Lighting = game:GetService("Lighting")
 	local box = make("Frame", {
-		Position = UDim2.fromOffset(12, 54),
-		Size = UDim2.fromOffset(330, 214),
+		Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.fromOffset(330, 256),
 		BackgroundColor3 = C.panel,
 		BackgroundTransparency = 0.04,
 		Active = true,
@@ -1421,15 +1492,29 @@ do
 	corner(box, 12)
 	make("UIStroke", { Color = C.border, Thickness = 1 }, box)
 	heading(box, "SETTINGS", 14, 8, 200, 22, 13).TextColor3 = C.text
+	local setSettings = topToggle("Settings", 2, function(on: boolean)
+		box.Visible = on
+	end)
+	-- (2026-12-01, the owner) Clear lab: the storm running ends, its damage path goes and the towns are rebuilt
+	-- (the server's: for everyone); the lab stays clear until the next Spawn
+	topAction("Clear lab", 3, function()
+		if settingRemote then
+			(settingRemote :: RemoteEvent):FireServer("ClearStorm")
+		end
+	end)
 
 	-- time of day
+	-- (2026-12-01, the owner: "the slider on the current time, the labels lined up") The knob always stands at the
+	-- time it is (Lighting.ClockTime) - dimmed while the storm sets the sun - and each hour's label is centred on its
+	-- own place along the track (the ends' aligned to the ends).
+	local TRACK_X, TRACK_W = 14, 302
 	label(box, "Time of day", 14, 38, 120, 18, { TextColor3 = C.text, TextSize = 13 })
 	local clock = label(box, "", 136, 38, 80, 18, { TextColor3 = C.accent, TextSize = 13, Font = FONT_BOLD })
 	local own = button(box, "Storm's sun", 220, 34, 96, 26)
 	own.TextSize = 12
 	local track = make("Frame", {
-		Position = UDim2.fromOffset(14, 70),
-		Size = UDim2.fromOffset(302, 6),
+		Position = UDim2.fromOffset(TRACK_X, 72),
+		Size = UDim2.fromOffset(TRACK_W, 6),
 		BackgroundColor3 = C.line,
 		BorderSizePixel = 0,
 	}, box)
@@ -1442,24 +1527,57 @@ do
 		BorderSizePixel = 0,
 	}, track)
 	corner(knob, 7)
-	label(box, "midnight        6 am        noon        6 pm", 14, 80, 302, 14, { TextSize = 10 })
+	for _, mark in { { 0, "12 am" }, { 6, "6 am" }, { 12, "noon" }, { 18, "6 pm" }, { 24, "12 am" } } do
+		local f = mark[1] / 24
+		local notch = make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromOffset(TRACK_X + f * TRACK_W, 80),
+			Size = UDim2.fromOffset(1, 4),
+			BackgroundColor3 = C.dim,
+			BorderSizePixel = 0,
+		}, box)
+		notch.BackgroundTransparency = 0.3
+		make("TextLabel", {
+			AnchorPoint = Vector2.new(f, 0),
+			Position = UDim2.fromOffset(TRACK_X + f * TRACK_W, 86),
+			Size = UDim2.fromOffset(60, 14),
+			BackgroundTransparency = 1,
+			Font = FONT,
+			TextSize = 11,
+			TextColor3 = C.dim,
+			Text = mark[2],
+			TextXAlignment = if f == 0 then Enum.TextXAlignment.Left elseif f == 1 then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center,
+		}, box)
+	end
 	local hour = -1 -- (-1: the storm's own sun)
+	local function timeText(t: number): string
+		local h, m = math.floor(t), math.floor((t % 1) * 60 + 0.5)
+		if m == 60 then
+			h, m = h + 1, 0
+		end
+		return string.format("%d:%02d %s", ((h + 11) % 12) + 1, m, if h % 24 < 12 then "am" else "pm")
+	end
 	local function showTime()
+		local t = if hour < 0 then Lighting.ClockTime else hour
+		knob.Position = UDim2.fromScale(math.clamp(t / 24, 0, 1), 0.5)
+		clock.Text = timeText(t)
 		if hour < 0 then
-			clock.Text = "storm's"
+			clock.TextColor3 = C.dim
 			knob.BackgroundColor3 = C.dim
 			own.BackgroundColor3 = C.buttonOn
 		else
-			local h, m = math.floor(hour), math.floor((hour % 1) * 60 + 0.5)
-			if m == 60 then
-				h, m = h + 1, 0
-			end
-			clock.Text = string.format("%d:%02d %s", ((h + 11) % 12) + 1, m, if h % 24 < 12 then "am" else "pm")
+			clock.TextColor3 = C.accent
 			knob.BackgroundColor3 = C.accent
-			knob.Position = UDim2.fromScale(hour / 24, 0.5)
 			own.BackgroundColor3 = C.button
 		end
 	end
+	-- (with the storm's sun the knob follows the sky's clock)
+	Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
+		if hour < 0 and box.Visible then
+			showTime()
+		end
+	end)
+	box:GetPropertyChangedSignal("Visible"):Connect(showTime)
 	local sendAt = 0
 	local function send()
 		if settingRemote then
@@ -1510,7 +1628,7 @@ do
 	end
 	showTime()
 
-	-- the two views (this player's own: attributes set here stay on this client)
+	-- the views (this player's own: attributes set here stay on this client)
 	local function switch(text: string, attribute: string, y: number): TextButton
 		local b = button(box, "", 14, y, 200, 30)
 		b.TextSize = 13
@@ -1528,8 +1646,8 @@ do
 		show()
 		return b
 	end
-	switch("Damage path", "PaintPath", 104)
-	local clear = button(box, "Clear path", 222, 104, 94, 30)
+	switch("Damage path", "PaintPath", 110)
+	local clear = button(box, "Clear path", 222, 110, 94, 30)
 	clear.TextSize = 12
 	clear.MouseButton1Click:Connect(function()
 		-- (the path is the server's: it clears it for everyone)
@@ -1537,21 +1655,117 @@ do
 			(settingRemote :: RemoteEvent):FireServer("ClearPath")
 		end
 	end)
-	switch("Windfield maps", "WindPanels", 142)
+	switch("Windfield maps", "WindPanels", 148)
+
+	-- (2026-12-01, the owner) Cinematic mode: the storm lab's free camera (its FreeCam attribute: WASD, E/Q, right-drag
+	-- to look, Shift faster, the wheel for speed) with every screen UI hidden - this player's ScreenGuis, the top bar's
+	-- icons and Roblox's own player list, chat and the rest. C leaves it (or F, the free camera's own key). The storm,
+	-- its clouds and the ground's paths are in the world, so they stay.
+	local cinematic = false
+	local hidden: { ScreenGui } = {}
+	local coreWas: { [Enum.CoreGuiType]: boolean } = {}
+	local hintGui = make("ScreenGui", { Name = "CinematicHint", ResetOnSpawn = false, DisplayOrder = 100, Enabled = false }, player:WaitForChild("PlayerGui"))
+	local hint = label(hintGui, "Cinematic mode   ·   WASD, E/Q to fly, right-drag to look   ·   C to leave", 0, 0, 520, 34, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -24),
+		BackgroundTransparency = 0.25,
+		BackgroundColor3 = C.panel,
+		TextColor3 = C.text,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	corner(hint, 10)
+	local cinematicButton = button(box, "Cinematic mode", 14, 186, 302, 30)
+	cinematicButton.TextSize = 13
+	local function setCinematic(on: boolean)
+		if on == cinematic then
+			return
+		end
+		cinematic = on
+		local playerGui = player:WaitForChild("PlayerGui")
+		if on then
+			setOpen(false)
+			setSettings(false)
+			for _, g in playerGui:GetChildren() do
+				-- (TopbarPlus's own guis are left to setTopbarEnabled: disabling them here froze an icon's
+				-- deselect look, so Settings came back looking selected)
+				if g:IsA("ScreenGui") and g.Enabled and g ~= hintGui and not (Icon and g.Name:sub(1, 6) == "Topbar") then
+					g.Enabled = false
+					table.insert(hidden, g)
+				end
+			end
+			if Icon then
+				-- (a beat later, once the icons' deselect has drawn)
+				task.delay(0.3, function()
+					if cinematic then
+						pcall(Icon.setTopbarEnabled, false)
+					end
+				end)
+			end
+			for _, t in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu, Enum.CoreGuiType.Health } do
+				coreWas[t] = StarterGui:GetCoreGuiEnabled(t)
+				pcall(StarterGui.SetCoreGuiEnabled, StarterGui, t, false)
+			end
+			if lab then
+				lab:SetAttribute("FreeCam", true)
+			end
+			-- (the way out, for a few seconds)
+			hintGui.Enabled = true
+			hint.TextTransparency, hint.BackgroundTransparency = 0, 0.25
+			task.delay(4, function()
+				if cinematic then
+					for k = 1, 20 do
+						hint.TextTransparency, hint.BackgroundTransparency = k / 20, 0.25 + 0.75 * k / 20
+						task.wait(0.03)
+					end
+					hintGui.Enabled = false
+				end
+			end)
+		else
+			for _, g in hidden do
+				if g.Parent then
+					g.Enabled = true
+				end
+			end
+			table.clear(hidden)
+			if Icon then
+				pcall(Icon.setTopbarEnabled, true)
+			end
+			for t, was in coreWas do
+				pcall(StarterGui.SetCoreGuiEnabled, StarterGui, t, was)
+			end
+			table.clear(coreWas)
+			if lab and lab:GetAttribute("FreeCam") == true then
+				lab:SetAttribute("FreeCam", false)
+			end
+			hintGui.Enabled = false
+		end
+	end
+	cinematicButton.MouseButton1Click:Connect(function()
+		setCinematic(true)
+	end)
+	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+		if not processed and input.KeyCode == Enum.KeyCode.C and cinematic then
+			setCinematic(false)
+		end
+	end)
+	-- (the free camera turned off its own way, F: out of cinematic mode too)
+	if lab then
+		lab:GetAttributeChangedSignal("FreeCam"):Connect(function()
+			if cinematic and lab:GetAttribute("FreeCam") ~= true then
+				setCinematic(false)
+			end
+		end)
+	end
 	label(
 		box,
 		"The path, on the ground in EF colours, keeps each spot's strongest 3-s gust.",
 		14,
-		180,
+		224,
 		302,
 		26,
 		{ TextSize = 10, TextWrapped = true }
 	)
-
-	settingsButton.MouseButton1Click:Connect(function()
-		box.Visible = not box.Visible
-		settingsButton.BackgroundColor3 = if box.Visible then C.buttonOn else C.button
-	end)
 end
 
 -- ─── the storm's own sounding ────────────────────────────────────────────────

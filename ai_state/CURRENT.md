@@ -64,7 +64,11 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   loops are its shape (cycloidal marks), its edge in the land's own colour. Fixed: the secondary vortices jumped
   whenever the vortex changed (ringOmega x the server clock; now summed on the server, SubPhase). Funnel billboards
   step at 20 Hz (FunnelHz overrides); cloud puffs write only changes. Not yet seen in game: the scour at the 160 mph
-  setting (tuned in lune). Known: woods are placed at random, not along the creeks. Next: endless land
+  setting (tuned in lune). Later 2026-12-01 (tornado-windfield 3142789; Storm Lab v13, dev Lab v20, test-lab40): scour
+  stronger (SCOUR_TIME 6) and blurred at its edges; lab UI moved to TopbarPlus icons (Sounding Lab, Settings, Clear
+  lab; bundled via soundinglab.project.json from the local wally Packages); back to the hub = the Escape menu's Reset
+  button (ResetButtonCallback, lab place only, untested live); Settings has Cinematic mode (no UI, free cam, C
+  leaves). Known: woods are placed at random, not along the creeks. Next: endless land
   streamed round the storm (procedural towns and creeks; re-centring or a ~25 km track cap), then radar.
 - Hub UI design (2026-12-01, owner's request): the hub canvas and the website's Storm Glass controls rebuilt in Figma,
   "High Risk — Hub UI" (figma.com/design/C5WgeoCLcOw4g1U3DddRKn): colour/radius variables and text styles, Hub and

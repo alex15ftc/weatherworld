@@ -15,6 +15,13 @@
         "Places": {
           "$path": "Shared/Places.luau"
         }
+      },
+      "Packages": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "topbarplus": {
+          "$path": "Packages/_Index/1foreverhd_topbarplus@3.4.0/topbarplus"
+        }
       }
     },
     "ServerScriptService": {
