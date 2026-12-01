@@ -51,11 +51,14 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   going downhill and weakens going up (LandFactor), and the 10 m wind is slowed by towns and woods (log-law
   roughness) and sped up over crests (Jackson-Hunt). The Lab waits with a clear sky (`WaitForSpawn`) and plays one
   storm per Spawn; Spawn and "Random storm" close the panel. A Settings window: time of day (the server's sun), the
-  damage path painted on the ground in EF colours (`DamagePath.luau`, the peak 3-s gust at 10 m, drawn in 64 m
-  pieces that follow the land) and windfield maps (`WindPanels.luau`: gust, pressure deficit, radar velocity,
+  damage path on the ground in EF colours (worked out on the server along the track, `PathField.luau`, and drawn by
+  each player as a ribbon, `PathMesh.luau`; Clear path wipes it for everyone) and windfield maps (`WindPanels.luau`: gust, pressure deficit, radar velocity,
   vorticity); both off at first. Fixed: the lab's soundings showed no LFC/EL/CAPE for the surface parcel (Analysis:
   MetPy-style LFC/EL); wind sliders stop at each height's observed extremes (`Controls.WIND_MAX`; maxed winds gave
-  ~150 mph storm motion, correct for that profile). Known: woods are placed at random, not along the creeks.
+  ~150 mph storm motion, correct for that profile). The ground wind has secondary vortices round broad, violent
+  tornadoes, and damage uses `GroundWind.gust` (their share averaged over 3 s). Known: woods are placed at random,
+  not along the creeks; the land and path can step or shimmer seen from far off (next: path on the land's own
+  triangles, more lift with distance, a plainer material); next after that, endless land streamed round the storm.
 - Soundings in the game (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it): `server/GameSoundings.js`
   serves `sounding.upper` (the balloon sites, named after the nearest bigger town), `sounding.upper.<site>.r<hour>` and
   `sounding.short.<init>.f<h>.<x>.<y>` (map miles) through GameProducts, cleaned as the website cleans them

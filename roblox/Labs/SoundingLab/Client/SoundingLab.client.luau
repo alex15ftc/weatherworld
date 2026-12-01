@@ -1396,8 +1396,8 @@ end)
 -- ─── settings ────────────────────────────────────────────────────────────────
 -- (2026-11-30, the owner) Beside the Sounding Lab button: the time of day (the sun for the whole server: the storm
 -- lab's TimeOfDay, sent through SoundingLabSetting; "Storm's sun" leaves it to the storm), and two views for this
--- player only, both off at first: the damage path painted on the ground (the storm lab's PaintPath, with a button
--- that wipes it: ClearPath) and the windfield maps round the tornado (WindPanels).
+-- player only, both off at first: the damage path on the ground (the storm lab's PaintPath; the path is the
+-- server's, and a button wipes it for everyone: ClearPath) and the windfield maps round the tornado (WindPanels).
 do
 	local settingRemote = ReplicatedStorage:WaitForChild("SoundingLabSetting", 10) :: RemoteEvent?
 	local lab = workspace:FindFirstChild("TornadoWindfield")
@@ -1524,12 +1524,21 @@ do
 	local clear = button(box, "Clear path", 222, 104, 94, 30)
 	clear.TextSize = 12
 	clear.MouseButton1Click:Connect(function()
-		if lab then
-			lab:SetAttribute("ClearPath", ((lab:GetAttribute("ClearPath") :: number?) or 0) + 1)
+		-- (the path is the server's: it clears it for everyone)
+		if settingRemote then
+			(settingRemote :: RemoteEvent):FireServer("ClearPath")
 		end
 	end)
 	switch("Windfield maps", "WindPanels", 142)
-	label(box, "The path keeps each spot's strongest 3-s gust, in EF colours.", 14, 180, 302, 26, { TextSize = 10, TextWrapped = true })
+	label(
+		box,
+		"The path, on the ground in EF colours, keeps each spot's strongest 3-s gust.",
+		14,
+		180,
+		302,
+		26,
+		{ TextSize = 10, TextWrapped = true }
+	)
 
 	settingsButton.MouseButton1Click:Connect(function()
 		box.Visible = not box.Visible
