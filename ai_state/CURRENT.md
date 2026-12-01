@@ -58,8 +58,18 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   ~150 mph storm motion, correct for that profile). The ground wind has secondary vortices round broad, violent
   tornadoes, and damage uses `GroundWind.gust` (their share averaged over 3 s). Land tiles have skirts and a
   sheet under them (no sky through cracks); the path is drawn at full detail; a new storm clears the path; debris
-  costs the server ~10% (was ~60%). Known: woods are placed at random, not along the creeks. Next: endless land
+  costs the server ~10% (was ~60%). 2026-12-01 (tornado-windfield a0ce7a9; Storm Lab v12, dev Lab v19, built
+  test-lab38): ground scouring, always shown under the damage path - a dose of the wind there now (secondary vortices
+  in it) on a 61-point row across the core, from 160 mph, rate ~ cube of the way to 260 mph; the secondary vortices'
+  loops are its shape (cycloidal marks), its edge in the land's own colour. Fixed: the secondary vortices jumped
+  whenever the vortex changed (ringOmega x the server clock; now summed on the server, SubPhase). Funnel billboards
+  step at 20 Hz (FunnelHz overrides); cloud puffs write only changes. Not yet seen in game: the scour at the 160 mph
+  setting (tuned in lune). Known: woods are placed at random, not along the creeks. Next: endless land
   streamed round the storm (procedural towns and creeks; re-centring or a ~25 km track cap), then radar.
+- Hub UI design (2026-12-01, owner's request): the hub canvas and the website's Storm Glass controls rebuilt in Figma,
+  "High Risk — Hub UI" (figma.com/design/C5WgeoCLcOw4g1U3DddRKn): colour/radius variables and text styles, Hub and
+  Web component sets (buttons, tabs, toggles, chips, tags, nav items with the site's underline), Brand/Mark (the
+  site's mark.svg) in the hub top bar, and the 9 hub screens. Next: the owner's edits, then the Roblox hub from it.
 - Soundings in the game (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it): `server/GameSoundings.js`
   serves `sounding.upper` (the balloon sites, named after the nearest bigger town), `sounding.upper.<site>.r<hour>` and
   `sounding.short.<init>.f<h>.<x>.<y>` (map miles) through GameProducts, cleaned as the website cleans them
