@@ -39,10 +39,15 @@ local list: { Control } = {
 	{ key = "moist", label = "Moist depth", unit = "m", min = 0, max = 6000, step = 50, group = "Moisture aloft" },
 	{ key = "dry", label = "Drying rate", unit = "K/km", min = 0, max = 15, step = 0.5, group = "Moisture aloft" },
 }
+-- (2026-11-30, the owner: maxing every speed made 148 mph storms.) A storm moves with the 0-6 km mean wind plus a
+-- turn to the right (Planner.motion, Bunkers), so that was the physics; the profile was not. Each height's
+-- slider now stops near the strongest winds observed there: ~60 kt at the surface, a ~100 kt low-level jet,
+-- ~150 kt at 6 km and jet streaks of ~200+ kt at 9-12 km.
+Controls.WIND_MAX = { [0] = 60, [1000] = 100, [3000] = 120, [6000] = 150, [9000] = 200, [12000] = 220 }
 for _, z in Controls.WIND_HEIGHTS do
 	local name = if z == 0 then "Surface" else string.format("%d km", z // 1000)
 	table.insert(list, { key = "dir" .. z, label = name .. " from", unit = "°", min = 0, max = 360, step = 5, group = "Wind" })
-	table.insert(list, { key = "kt" .. z, label = name .. " speed", unit = "kt", min = 0, max = 160, step = 1, group = "Wind" })
+	table.insert(list, { key = "kt" .. z, label = name .. " speed", unit = "kt", min = 0, max = Controls.WIND_MAX[z], step = 1, group = "Wind" })
 end
 Controls.list = list
 

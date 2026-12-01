@@ -1364,6 +1364,14 @@ spawnButton.MouseButton1Click:Connect(function()
 		setOpen(false)
 	end
 end)
+-- (2026-11-30) In the Lab a storm comes only when spawned (the storm lab's WaitForSpawn): "Use random" spawns one
+-- in a random sounding, so it says so and closes the panel too.
+if Places and Places.here() == "lab" then
+	randomButton.Text = "Random storm"
+	randomButton.MouseButton1Click:Connect(function()
+		setOpen(false)
+	end)
+end
 hubButton.MouseButton1Click:Connect(function()
 	local why = Places and Places.go(Places.HUB)
 	if why then
@@ -1384,6 +1392,150 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		setOpen(not panel.Visible)
 	end
 end)
+
+-- ─── settings ────────────────────────────────────────────────────────────────
+-- (2026-11-30, the owner) Beside the Sounding Lab button: the time of day (the sun for the whole server: the storm
+-- lab's TimeOfDay, sent through SoundingLabSetting; "Storm's sun" leaves it to the storm), and two views for this
+-- player only, both off at first: the damage path painted on the ground (the storm lab's PaintPath, with a button
+-- that wipes it: ClearPath) and the windfield maps round the tornado (WindPanels).
+do
+	local settingRemote = ReplicatedStorage:WaitForChild("SoundingLabSetting", 10) :: RemoteEvent?
+	local lab = workspace:FindFirstChild("TornadoWindfield")
+	local settingsButton = button(gui, "Settings", if hubButton.Visible then 254 else 150, 10, 96, 36)
+	local box = make("Frame", {
+		Position = UDim2.fromOffset(12, 54),
+		Size = UDim2.fromOffset(330, 214),
+		BackgroundColor3 = C.panel,
+		BackgroundTransparency = 0.04,
+		Active = true,
+		Visible = false,
+	}, gui)
+	corner(box, 12)
+	make("UIStroke", { Color = C.border, Thickness = 1 }, box)
+	heading(box, "SETTINGS", 14, 8, 200, 22, 13).TextColor3 = C.text
+
+	-- time of day
+	label(box, "Time of day", 14, 38, 120, 18, { TextColor3 = C.text, TextSize = 13 })
+	local clock = label(box, "", 136, 38, 80, 18, { TextColor3 = C.accent, TextSize = 13, Font = FONT_BOLD })
+	local own = button(box, "Storm's sun", 220, 34, 96, 26)
+	own.TextSize = 12
+	local track = make("Frame", {
+		Position = UDim2.fromOffset(14, 70),
+		Size = UDim2.fromOffset(302, 6),
+		BackgroundColor3 = C.line,
+		BorderSizePixel = 0,
+	}, box)
+	corner(track, 3)
+	local knob = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0, 0.5),
+		Size = UDim2.fromOffset(14, 14),
+		BackgroundColor3 = C.accent,
+		BorderSizePixel = 0,
+	}, track)
+	corner(knob, 7)
+	label(box, "midnight        6 am        noon        6 pm", 14, 80, 302, 14, { TextSize = 10 })
+	local hour = -1 -- (-1: the storm's own sun)
+	local function showTime()
+		if hour < 0 then
+			clock.Text = "storm's"
+			knob.BackgroundColor3 = C.dim
+			own.BackgroundColor3 = C.buttonOn
+		else
+			local h, m = math.floor(hour), math.floor((hour % 1) * 60 + 0.5)
+			if m == 60 then
+				h, m = h + 1, 0
+			end
+			clock.Text = string.format("%d:%02d %s", ((h + 11) % 12) + 1, m, if h % 24 < 12 then "am" else "pm")
+			knob.BackgroundColor3 = C.accent
+			knob.Position = UDim2.fromScale(hour / 24, 0.5)
+			own.BackgroundColor3 = C.button
+		end
+	end
+	local sendAt = 0
+	local function send()
+		if settingRemote then
+			(settingRemote :: RemoteEvent):FireServer("TimeOfDay", hour)
+		end
+	end
+	local dragging = false
+	local function fromX(x: number)
+		local a, w = track.AbsolutePosition.X, track.AbsoluteSize.X
+		-- (a quarter hour a step)
+		hour = math.floor(math.clamp((x - a) / w, 0, 1) * 24 * 4 + 0.5) / 4
+		showTime()
+		if os.clock() - sendAt > 0.15 then
+			sendAt = os.clock()
+			send()
+		end
+	end
+	track.InputBegan:Connect(function(input: InputObject)
+		if isPress(input) then
+			dragging = true
+			fromX(input.Position.X)
+		end
+	end)
+	knob.InputBegan:Connect(function(input: InputObject)
+		if isPress(input) then
+			dragging = true
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input: InputObject)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			fromX(input.Position.X)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if dragging and isPress(input) then
+			dragging = false
+			send()
+		end
+	end)
+	own.MouseButton1Click:Connect(function()
+		hour = -1
+		showTime()
+		send()
+	end)
+	local current = lab and lab:GetAttribute("TimeOfDay")
+	if type(current) == "number" then
+		hour = current
+	end
+	showTime()
+
+	-- the two views (this player's own: attributes set here stay on this client)
+	local function switch(text: string, attribute: string, y: number): TextButton
+		local b = button(box, "", 14, y, 200, 30)
+		b.TextSize = 13
+		local function show()
+			local on = lab ~= nil and lab:GetAttribute(attribute) == true
+			b.Text = text .. (if on then ":  On" else ":  Off")
+			b.BackgroundColor3 = if on then C.buttonOn else C.button
+		end
+		b.MouseButton1Click:Connect(function()
+			if lab then
+				lab:SetAttribute(attribute, not (lab:GetAttribute(attribute) == true))
+			end
+			show()
+		end)
+		show()
+		return b
+	end
+	switch("Damage path", "PaintPath", 104)
+	local clear = button(box, "Clear path", 222, 104, 94, 30)
+	clear.TextSize = 12
+	clear.MouseButton1Click:Connect(function()
+		if lab then
+			lab:SetAttribute("ClearPath", ((lab:GetAttribute("ClearPath") :: number?) or 0) + 1)
+		end
+	end)
+	switch("Windfield maps", "WindPanels", 142)
+	label(box, "The path keeps each spot's strongest 3-s gust, in EF colours.", 14, 180, 302, 26, { TextSize = 10, TextWrapped = true })
+
+	settingsButton.MouseButton1Click:Connect(function()
+		box.Visible = not box.Visible
+		settingsButton.BackgroundColor3 = if box.Visible then C.buttonOn else C.button
+	end)
+end
 
 -- ─── the storm's own sounding ────────────────────────────────────────────────
 -- (2026-11-30, the owner) The storm lab publishes the sounding each storm it plans runs in (Windfield.server:
@@ -1414,7 +1566,7 @@ local function showPlanned()
 	local efText = if type(ef) == "number" then string.format("EF%d", ef) else "tornadic"
 	if touched then
 		serverNote = string.format(
-			"The storm now running is in %s (an %s). Your changes here are kept; press Use random to follow the storm lab's soundings.",
+			"The storm now running is in %s (an %s). Your changes here are kept.",
 			what,
 			efText
 		)

@@ -98,8 +98,7 @@ function Analysis.lift(prof: Profile, z0: number, t0: number, q0: number): Lift
 	local zTop = prof.levels[#prof.levels].z
 	local tLcl = t0 - G / CP * lclRel
 	local t, z = t0, z0
-	local cin, lfc, el = 0, nil :: number?, nil :: number?
-	local wasUp = false
+	-- every step's buoyancy (m/s2), from the start up
 	local samples: { { number } } = {}
 	local path: { { number } } = {}
 	local nextPath = z0
@@ -119,24 +118,7 @@ function Analysis.lift(prof: Profile, z0: number, t0: number, q0: number): Lift
 			table.insert(path, { p, t - K0 })
 			nextPath += PATH_EVERY
 		end
-		local b = G * (t * (1 + 0.61 * q) - tve) / tve
-		if b > 0 then
-			if not wasUp and z >= lcl then
-				lfc = lfc or z
-			end
-			wasUp = true
-		else
-			if wasUp and lfc then
-				el = z
-			end
-			if not lfc then
-				cin += b * STEP
-			end
-			wasUp = false
-		end
-		if lfc then
-			table.insert(samples, { z, b })
-		end
+		table.insert(samples, { z, G * (t * (1 + 0.61 * q) - tve) / tve })
 		if z >= lcl then
 			local rs = Sounding.mixingRatio(Sounding.satVapour(t), p)
 			local gm = G * (1 + LV * rs / (RD * t)) / (CP + LV * LV * rs * EPS / (RD * t * t))
@@ -144,17 +126,52 @@ function Analysis.lift(prof: Profile, z0: number, t0: number, q0: number): Lift
 		end
 		z += STEP
 	end
-	if not lfc then
+	--[[
+		(2026-11-30) The LFC, EL, CAPE and CIN as MetPy takes them by default ("top"): the EL is the top of the
+		highest buoyant layer at or above the LCL; the LFC is the bottom of that layer (no lower than the LCL - a
+		parcel buoyant through its LCL has its LFC there); CAPE is the buoyancy from the LFC to the EL, CIN all the
+		negative buoyancy below the LFC. (It took the LFC as the first turn from sinking to rising at or above the
+		LCL: a parcel already buoyant below its LCL - the storm lab's own soundings, with a superadiabatic layer at
+		the ground - got none and no CAPE; and a parcel buoyant just above its LCL under a cap had the cap counted
+		as neither, so a capped day showed CIN near 0.)
+	]]
+	local top: number? = nil
+	for i = #samples, 1, -1 do
+		local s = samples[i]
+		if s[1] < lcl then
+			break
+		end
+		if s[2] > 0 then
+			top = i
+			break
+		end
+	end
+	if not top then
+		local cin = 0
+		for _, s in samples do
+			if s[2] < 0 then
+				cin += s[2] * STEP
+			end
+		end
 		return { z0 = z0, lcl = lcl, lfc = nil, el = nil, cape = 0, cin = cin, path = path }
 	end
-	local top = el or zTop
-	local cape = 0
-	for _, s in samples do
-		if s[1] <= top and s[2] > 0 then
+	local bottom = top
+	while bottom > 1 and samples[bottom - 1][2] > 0 and samples[bottom - 1][1] >= lcl do
+		bottom -= 1
+	end
+	local lfc = samples[bottom][1]
+	local el = if top < #samples then samples[top + 1][1] else zTop
+	local cape, cin = 0, 0
+	for i, s in samples do
+		if i < bottom then
+			if s[2] < 0 then
+				cin += s[2] * STEP
+			end
+		elseif i <= top then
 			cape += s[2] * STEP
 		end
 	end
-	return { z0 = z0, lcl = lcl, lfc = lfc, el = top, cape = cape, cin = cin, path = path }
+	return { z0 = z0, lcl = lcl, lfc = lfc, el = el, cape = cape, cin = cin, path = path }
 end
 
 local function thetaE(t: number, q: number, p: number): number

@@ -29,6 +29,7 @@ local function remote(name: string): RemoteEvent
 end
 local spawnRemote = remote("SoundingLabSpawn")
 local statusRemote = remote("SoundingLabStatus")
+local settingRemote = remote("SoundingLabSetting") -- (2026-11-30) the lab settings a player sets for the server
 local importRemote = ReplicatedStorage:FindFirstChild("SoundingLabImport") :: RemoteFunction?
 if not importRemote then
 	local r = Instance.new("RemoteFunction")
@@ -55,6 +56,8 @@ do
 		end
 		folder:SetAttribute("Observer", true)
 		folder:SetAttribute("ObserverLocked", true)
+		-- (no storm until the player spawns one, and one storm each time: Windfield.server's WaitForSpawn)
+		folder:SetAttribute("WaitForSpawn", true)
 	end
 end
 local hook = folder:WaitForChild("PlanFromSounding", 30) :: BindableFunction?
@@ -123,8 +126,14 @@ spawnRemote.OnServerEvent:Connect(function(player: Player, raw: any, efRaw: any)
 		statusRemote:FireClient(player, "The storm lab couldn't plan a storm in that sounding:\n" .. tostring(plan))
 		return
 	end
+	local oneEach = folder:GetAttribute("WaitForSpawn") == true
 	if not rows then
-		statusRemote:FireClient(player, "Back to the storm lab's own random soundings.")
+		statusRemote:FireClient(
+			player,
+			if oneEach
+				then "A storm in one of the storm lab's own random soundings is on its way."
+				else "Back to the storm lab's own random soundings."
+		)
 		return
 	end
 	local text = "Storm spawned in your sounding."
@@ -135,12 +144,15 @@ spawnRemote.OnServerEvent:Connect(function(player: Player, raw: any, efRaw: any)
 			table.insert(parts, string.format("#%d EF%d: %s", n, c.ef or 0, table.concat(c.sequence or {}, " > ")))
 		end
 		text = string.format(
-			"<b>Storm spawned</b> by %s: %d tornado%s under a %.0f m cloud base.\n%s\n\nThe storm lab keeps using this sounding for each new storm until someone presses Use random.",
+			"<b>Storm spawned</b> by %s: %d tornado%s under a %.0f m cloud base.\n%s\n\n%s",
 			player.DisplayName,
 			#each,
 			if #each == 1 then "" else "es",
 			plan.lcl or 0,
-			table.concat(parts, "\n")
+			table.concat(parts, "\n"),
+			if oneEach
+				then "One storm each time you press Spawn; the lab stays clear when it is over."
+				else "The storm lab keeps using this sounding for each new storm until someone presses Use random."
 		)
 	end
 	print("[SoundingLab] " .. text:gsub("<[^>]+>", ""))
@@ -149,6 +161,14 @@ end)
 
 game:GetService("Players").PlayerRemoving:Connect(function(p: Player)
 	last[p] = nil
+end)
+
+-- (2026-11-30) The time of day (the storm lab's TimeOfDay, local solar hours 0-24; -1 the storm's own sun). The
+-- Lab's servers are solo, so the one player there sets it for their own sky.
+settingRemote.OnServerEvent:Connect(function(_player: Player, name: any, value: any)
+	if name == "TimeOfDay" and type(value) == "number" and value == value then
+		folder:SetAttribute("TimeOfDay", if value < 0 then -1 else math.clamp(value, 0, 24))
+	end
 end)
 
 -- ─── import by share code ────────────────────────────────────────────────────

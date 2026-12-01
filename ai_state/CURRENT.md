@@ -44,6 +44,18 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   from the ids in tornado-windfield `Structures/MeshAssets`, `Props/PropAssets` and `Power/PowerAssets` (its README's
   snippet), and Workspace.TornadoWindfield carries labcopy.rbxl's 73 lab settings. Without them trees and debris draw
   as boxes. The Sounding Lab's Spawn button now closes its panel.
+- The Lab's land, towns and storm settings (2026-11-30, owner's request; tornado-windfield and these Sounding Lab
+  scripts, playtested in a Lab copy, test-lab10): the storm lab in the Lab (its `Land` setting) stands on a 10 km
+  mesh ground of rolling hills and creek valleys (`Land.luau`, `LandMesh.luau`: EditableMesh tiles built on the
+  server, ~21 s) with eight towns and a city (Elm Creek) on level pads. The storm reads the land: it strengthens
+  going downhill and weakens going up (LandFactor), and the 10 m wind is slowed by towns and woods (log-law
+  roughness) and sped up over crests (Jackson-Hunt). The Lab waits with a clear sky (`WaitForSpawn`) and plays one
+  storm per Spawn; Spawn and "Random storm" close the panel. A Settings window: time of day (the server's sun), the
+  damage path painted on the ground in EF colours (`DamagePath.luau`, the peak 3-s gust at 10 m, drawn in 64 m
+  pieces that follow the land) and windfield maps (`WindPanels.luau`: gust, pressure deficit, radar velocity,
+  vorticity); both off at first. Fixed: the lab's soundings showed no LFC/EL/CAPE for the surface parcel (Analysis:
+  MetPy-style LFC/EL); wind sliders stop at each height's observed extremes (`Controls.WIND_MAX`; maxed winds gave
+  ~150 mph storm motion, correct for that profile). Known: woods are placed at random, not along the creeks.
 - Soundings in the game (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it): `server/GameSoundings.js`
   serves `sounding.upper` (the balloon sites, named after the nearest bigger town), `sounding.upper.<site>.r<hour>` and
   `sounding.short.<init>.f<h>.<x>.<y>` (map miles) through GameProducts, cleaned as the website cleans them

@@ -1,6 +1,6 @@
 {
   "name": "SoundingLab",
-  "emitLegacyScripts": false,
+  "emitLegacyScripts": true,
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
