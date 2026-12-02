@@ -71,7 +71,11 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   leaves). Then (tornado-windfield 94403eb; Storm Lab v14, dev Lab v21, test-lab42): scour from 110 mph (square to
   230, 15 s; row 3.2 core radii, 81 points) after a 189 mph wedge left none; wind particles off unless the player's
   Wind particles setting; debris no longer left in the air (late flight poses dropped, settle needs support). Not yet
-  seen in Studio. Known: woods are placed at random, not along the creeks. Next: endless land
+  seen in Studio. 2026-12-02 (tornado-windfield ac20eec; Storm Lab v15, dev Lab v22, test-lab54): scour and damage
+  path now painted into an EditableImage per 1 km land tile (decal on a land-following sheet), one view at a time
+  (path replaces scour when PaintPath is on); scour 72% opaque so the grass texture shows; path rows finish when the
+  tornado is far in any direction, up to 2.5 km wide; low-base wedge label shown. Seen in Studio with a synthetic
+  4 km U-turn; not yet watched with a live storm up close. Known: woods are placed at random, not along the creeks. Next: endless land
   streamed round the storm (procedural towns and creeks; re-centring or a ~25 km track cap), then radar.
 - Hub UI design (2026-12-01, owner's request): the hub canvas and the website's Storm Glass controls rebuilt in Figma,
   "High Risk — Hub UI" (figma.com/design/C5WgeoCLcOw4g1U3DddRKn): colour/radius variables and text styles, Hub and
