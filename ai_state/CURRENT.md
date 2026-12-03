@@ -79,8 +79,13 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   v16, dev Lab v23, test-lab60): path rows follow the drifting base and are sized from the wind (EF0 / 110 mph reach
   x1.4, up to 6 km, widened as the tornado grows); path/scour image is a decal on the land tile itself (tornado draws
   in front); path 55% opaque. Checked offline (lune harness, real GroundWind) and in Studio; the rope stage not yet
-  watched live. Known: woods are placed at random, not along the creeks. Next: endless land
-  streamed round the storm (procedural towns and creeks; re-centring or a ~25 km track cap), then radar.
+  watched live. Known: woods are placed at random, not along the creeks. 2026-12-03 (tornado-windfield 2448183;
+  Storm Lab v17, dev Lab v24, test-lab67): endless land, no forced U-turn on the land. Lazy and seeded from place
+  (towns per 3 km cell, creeks per band, railroads as land-level lines with towns laid along them); land tiles
+  fine (3 km, collision) / coarse (10 km, none) round the storm, cameras (ViewAt remote) and built towns; towns full
+  within 5 km, blocks 5-10 km. The land's wind factor is only applied within 8 km / below 600 m (the radar's 30 km
+  sweep had stalled the server). Not yet: a live storm watched crossing the old edge; roads between towns; damaged
+  towns let go come back intact. Next: that check, then roads, then radar.
 - Hub UI design (2026-12-01, owner's request): the hub canvas and the website's Storm Glass controls rebuilt in Figma,
   "High Risk — Hub UI" (figma.com/design/C5WgeoCLcOw4g1U3DddRKn): colour/radius variables and text styles, Hub and
   Web component sets (buttons, tabs, toggles, chips, tags, nav items with the site's underline), Brand/Mark (the
