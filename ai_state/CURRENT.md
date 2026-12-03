@@ -75,7 +75,11 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   path now painted into an EditableImage per 1 km land tile (decal on a land-following sheet), one view at a time
   (path replaces scour when PaintPath is on); scour 72% opaque so the grass texture shows; path rows finish when the
   tornado is far in any direction, up to 2.5 km wide; low-base wedge label shown. Seen in Studio with a synthetic
-  4 km U-turn; not yet watched with a live storm up close. Known: woods are placed at random, not along the creeks. Next: endless land
+  4 km U-turn; not yet watched with a live storm up close. Later 2026-12-02 (tornado-windfield 245c3ee; Storm Lab
+  v16, dev Lab v23, test-lab60): path rows follow the drifting base and are sized from the wind (EF0 / 110 mph reach
+  x1.4, up to 6 km, widened as the tornado grows); path/scour image is a decal on the land tile itself (tornado draws
+  in front); path 55% opaque. Checked offline (lune harness, real GroundWind) and in Studio; the rope stage not yet
+  watched live. Known: woods are placed at random, not along the creeks. Next: endless land
   streamed round the storm (procedural towns and creeks; re-centring or a ~25 km track cap), then radar.
 - Hub UI design (2026-12-01, owner's request): the hub canvas and the website's Storm Glass controls rebuilt in Figma,
   "High Risk — Hub UI" (figma.com/design/C5WgeoCLcOw4g1U3DddRKn): colour/radius variables and text styles, Hub and
