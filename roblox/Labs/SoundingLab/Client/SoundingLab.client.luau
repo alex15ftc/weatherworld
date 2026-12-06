@@ -46,6 +46,8 @@ local Controls = require(LabFolder:WaitForChild("Controls")) :: any
 local Parse = require(LabFolder:WaitForChild("Parse")) :: any
 local Diagram = require(LabFolder:WaitForChild("Diagram")) :: any
 local Sounding = require(Shared:WaitForChild("Tornado"):WaitForChild("Sounding")) :: any
+local Planner = require(Shared:WaitForChild("Tornado"):WaitForChild("Planner")) :: any
+local Lifecycle = require(Shared:WaitForChild("Tornado"):WaitForChild("Lifecycle")) :: any
 
 local spawnRemote = ReplicatedStorage:WaitForChild("SoundingLabSpawn") :: RemoteEvent
 local statusRemote = ReplicatedStorage:WaitForChild("SoundingLabStatus") :: RemoteEvent
@@ -93,11 +95,17 @@ local FONT_BOLD = Enum.Font.BuilderSansBold
 local MONO = Enum.Font.RobotoMono
 local FACE_MONO_BOLD = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold)
 
-local PANEL_W, PANEL_H = 1240, 690
-local CTRL_X, CTRL_Y, CTRL_W, CTRL_H = 12, 50, 300, 628
+-- (2026-12-05, the owner: "the UI ... as the engine's") Laid out as the website's sounding view (js/pages/
+-- soundingPanel.js): the Skew-T, and beside it the hodograph, a row of the key numbers in plain words, then the full
+-- tables; the hazard type in the header.
+local PANEL_W, PANEL_H = 1420, 760
+local CTRL_X, CTRL_Y, CTRL_W, CTRL_H = 12, 50, 300, 698
 local SKEW_X, SKEW_Y, SKEW_W, SKEW_H = 362, 50, 500, 500
-local HODO_X, HODO_Y, HODO_S = 880, 50, 348
-local READ_X, READ_Y, READ_W, READ_H = 880, 410, 348, 268
+local HODO_X, HODO_Y, HODO_S = 880, 50, 292
+local SIDE_X, SIDE_W = 880, 528 -- the column beside the Skew-T
+local NOTE_X, NOTE_W = HODO_X + HODO_S + 10, SIDE_W - HODO_S - 10 -- beside the hodograph: the storm mode
+local KEYS_Y, KEYS_H = HODO_Y + HODO_S + 10, 62
+local TABLES_Y = KEYS_Y + KEYS_H + 8
 
 local function heightColor(z: number): Color3
 	return if z <= 3000 then C.h03 elseif z <= 6000 then C.h36 elseif z <= 9000 then C.h69 else C.h912
@@ -416,25 +424,55 @@ if workspace.CurrentCamera then
 end
 
 heading(panel, "SOUNDING LAB", 16, 10, 220, 30, 16).TextColor3 = C.text
-local resetButton = button(panel, "Reset", 548, 8, 80, 34)
-local pasteButton = button(panel, "Import", 636, 8, 100, 34)
-local randomButton = button(panel, "Use random", 744, 8, 108, 34)
-local efButton = button(panel, "EF: Auto", 860, 8, 100, 34)
-local spawnButton = button(panel, "Spawn storm", 968, 8, 214, 34, true)
-local closeButton = button(panel, "✕", 1190, 8, 38, 34)
+local resetButton = button(panel, "Reset", 728, 8, 80, 34)
+local pasteButton = button(panel, "Import", 816, 8, 100, 34)
+local randomButton = button(panel, "Use random", 924, 8, 108, 34)
+local efButton = button(panel, "EF: Auto", 1040, 8, 100, 34)
+local spawnButton = button(panel, "Spawn storm", 1148, 8, 214, 34, true)
+local closeButton = button(panel, "✕", 1370, 8, 38, 34)
+-- (the hazard type, as the website's header shows it: a coloured tag and its words)
+local HAZARD_COLOURS = {
+	["PDS TOR"] = Color3.fromRGB(255, 77, 255),
+	TOR = Color3.fromRGB(255, 77, 77),
+	["MRGL TOR"] = Color3.fromRGB(255, 138, 138),
+	SVR = Color3.fromRGB(250, 204, 21),
+	["MRGL SVR"] = Color3.fromRGB(56, 189, 248),
+	NONE = Color3.fromRGB(148, 163, 184),
+}
+local HAZARD_WORDS = {
+	["PDS TOR"] = "Particularly dangerous tornado setup",
+	TOR = "Tornado setup",
+	["MRGL TOR"] = "Marginal tornado setup",
+	SVR = "Severe storm setup",
+	["MRGL SVR"] = "Marginal severe setup",
+	NONE = "No severe setup",
+}
+local hazardTag = make("TextLabel", {
+	Position = UDim2.fromOffset(196, 12),
+	Size = UDim2.fromOffset(84, 26),
+	BackgroundColor3 = C.panel,
+	FontFace = FACE_MONO_BOLD,
+	TextSize = 13,
+	Text = "NONE",
+}, panel)
+corner(hazardTag, 6)
+local hazardStroke = make("UIStroke", { Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, hazardTag)
+local hazardWords = label(panel, "", 290, 12, 420, 26, { TextSize = 14 })
 
 -- ─── state ───────────────────────────────────────────────────────────────────
 local values: { [string]: number } = table.clone(Controls.DEFAULT)
 local rows: { { number } } = {}
 local result: any = nil
-local source = "controls" -- "controls", "edited" (hand-edited levels), "pasted", "storm" (the storm lab's own)
+-- "controls", "edited" (hand-edited levels), "pasted", "storm" (the storm lab's own), "made" (made for an EF rating)
+local source = "controls"
 local stormNote = "" -- what the storm lab's sounding is (source "storm")
 local touched = false -- the player has changed the sounding since one was last applied to the panel
 -- (a sounding not built by the controls: imported, or the storm lab's; the sliders show its closest fit)
 local function given(): boolean
-	return source == "pasted" or source == "storm"
+	return source == "pasted" or source == "storm" or source == "made"
 end
 local efChoice = "Auto"
+local randomEF: number? = nil -- (the rating "Random" drew, and made the sounding on screen for)
 local EF_CHOICES = { "Auto", "EF0", "EF1", "EF2", "EF3", "EF4", "EF5", "Random" }
 local dirty = false -- redraw wanted
 local rebuild = false -- rows to be rebuilt from the controls first
@@ -785,32 +823,104 @@ for i, z in WIND_HEIGHTS do
 end
 
 -- ─── the readouts and status ─────────────────────────────────────────────────
-local readScroll = make("ScrollingFrame", {
-	Position = UDim2.fromOffset(READ_X, READ_Y),
-	Size = UDim2.fromOffset(READ_W, READ_H),
-	BackgroundColor3 = C.plot,
-	BorderSizePixel = 0,
-	ScrollBarThickness = 4,
-	VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
-	CanvasSize = UDim2.fromOffset(0, 0),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	ScrollingDirection = Enum.ScrollingDirection.Y,
-}, panel)
-make("UIStroke", { Color = C.border }, readScroll)
-make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }, readScroll)
+-- (as the website's sounding view: the storm mode beside the hodograph; the key numbers, each with a word for what
+-- it means (SPC's usual rules of thumb), hot when high; then the tables)
+local function box(x: number, y: number, w: number, h: number): Frame
+	local f = make("Frame", {
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = C.plot,
+		BorderSizePixel = 0,
+	}, panel)
+	corner(f, 10)
+	make("UIStroke", { Color = C.border }, f)
+	return f
+end
+local noteBox = box(NOTE_X, HODO_Y, NOTE_W, HODO_S)
+make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 8) }, noteBox)
 local readout = make("TextLabel", {
 	BackgroundTransparency = 1,
-	Size = UDim2.new(1, 0, 0, 0),
-	AutomaticSize = Enum.AutomaticSize.Y,
-	Font = MONO,
-	TextSize = 12,
+	Size = UDim2.fromScale(1, 1),
+	Font = FONT,
+	TextSize = 13,
 	TextColor3 = C.text,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Top,
 	TextWrapped = true,
 	RichText = true,
 	Text = "",
-}, readScroll)
+}, noteBox)
+
+type Key = { frame: Frame, name: TextLabel, word: TextLabel, value: TextLabel, unit: TextLabel, stroke: UIStroke }
+local keys: { Key } = {}
+do
+	local gap = 8
+	local w = (SIDE_W - 4 * gap) / 5
+	for i = 1, 5 do
+		local f = box(SIDE_X + (i - 1) * (w + gap), KEYS_Y, w, KEYS_H)
+		f.BackgroundColor3 = C.panel
+		local k = {
+			frame = f,
+			stroke = f:FindFirstChildOfClass("UIStroke") :: UIStroke,
+			name = label(f, "", 8, 4, w - 16, 14, { TextSize = 12 }),
+			word = label(f, "", 8, 4, w - 16, 14, { TextSize = 12, Font = FONT_BOLD, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Right }),
+			value = label(f, "", 8, 19, w - 16, 24, { TextSize = 20, Font = FONT_BOLD, TextColor3 = C.text }),
+			unit = label(f, "", 8, 43, w - 16, 14, { TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd }),
+		}
+		table.insert(keys, k)
+	end
+end
+
+-- The tables: a column of names (dim, left) and columns of values (right), one line each, mono.
+local LINE = 14
+local function column(parent: Instance, x: number, w: number, align: Enum.TextXAlignment, colour: Color3): TextLabel
+	return make("TextLabel", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(x, 0),
+		Size = UDim2.new(0, w, 1, 0),
+		Font = MONO,
+		TextSize = 11,
+		LineHeight = 1,
+		TextColor3 = colour,
+		TextXAlignment = align,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		RichText = true,
+		Text = "",
+	}, parent)
+end
+local function section(x: number, y: number, w: number, h: number): Frame
+	local f = box(x, y, w, h)
+	f.BackgroundColor3 = Color3.fromRGB(10, 15, 23)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 6) }, f)
+	return f
+end
+-- the parcels, across the column
+local PARCEL_H = 6 + 4 * LINE + 6
+local parcelBox = section(SIDE_X, TABLES_Y, SIDE_W, PARCEL_H)
+local PARCEL_COLS = { "Parcel", "CAPE", "CIN", "LCL m", "LI", "LFC m", "EL m" }
+local parcelCols: { TextLabel } = {}
+do
+	local inner = SIDE_W - 20
+	local first = 118
+	local each = (inner - first) / 6
+	parcelCols[1] = column(parcelBox, 0, first, Enum.TextXAlignment.Left, C.dim)
+	for i = 2, 7 do
+		parcelCols[i] = column(parcelBox, first + (i - 2) * each, each, Enum.TextXAlignment.Right, C.text)
+	end
+end
+-- three lists below it: wind, thermodynamics, composites
+local LISTS_Y = TABLES_Y + PARCEL_H + 8
+local LISTS_H = PANEL_H - 12 - LISTS_Y
+local listW = (SIDE_W - 16) / 3
+type List = { names: TextLabel, values: TextLabel }
+local lists: { List } = {}
+for i = 1, 3 do
+	local f = section(SIDE_X + (i - 1) * (listW + 8), LISTS_Y, listW, LISTS_H)
+	lists[i] = {
+		names = column(f, 0, listW - 20, Enum.TextXAlignment.Left, C.dim),
+		values = column(f, 0, listW - 20, Enum.TextXAlignment.Right, C.text),
+	}
+end
 
 local statusLabel = label(panel, "", SKEW_X, SKEW_Y + SKEW_H + 22, SKEW_W, PANEL_H - (SKEW_Y + SKEW_H + 22) - 10, {
 	TextWrapped = true,
@@ -1124,54 +1234,185 @@ local function windText(uv: { number }): string
 	return string.format("%03.0f°/%.0f kt", d, kt)
 end
 
+-- (as the website writes them: js/pages/soundingPanel.js - CIN held at -500, heights "none" without CAPE)
+local function num(x: number?, digits: number?): string
+	if x == nil or x ~= x or x == math.huge or x == -math.huge then
+		return "—"
+	end
+	return string.format("%." .. tostring(digits or 0) .. "f", x)
+end
+local function cinText(x: number): string
+	if x <= -499.5 then
+		return "≤ −500"
+	elseif x > -0.5 then
+		return "0"
+	end
+	return "−" .. string.format("%.0f", math.abs(x))
+end
+local function heightText(x: number?, cape: number): string
+	if not (cape > 0) then
+		return "none"
+	end
+	return num(x)
+end
+local function fromText(uv: { number }): string
+	local d, kt = Analysis.toDirSpeed(uv[1], uv[2])
+	return string.format("%03d/%d kt", math.floor(d + 0.5) % 360, math.floor(kt + 0.5))
+end
+
+local KEY_WORDS = { "low", "some", "high", "extreme" }
+local HOT = Color3.fromRGB(42, 22, 16)
+local HOT_EDGE = Color3.fromRGB(228, 87, 46)
+local function setKey(k: Key, name: string, value: string, unit: string, word: string, rank: number)
+	k.name.Text = name
+	k.word.Text = word
+	k.value.Text = value
+	k.unit.Text = unit
+	local hot = rank >= 2
+	k.frame.BackgroundColor3 = if hot then HOT else C.panel
+	k.stroke.Color = if hot then HOT_EDGE else C.border
+	k.word.TextColor3 = if hot then Color3.fromRGB(255, 179, 138) else C.text
+	k.unit.TextColor3 = if hot then Color3.fromRGB(245, 201, 181) else C.dim
+end
+local function rankOf(x: number, steps: { number }): number
+	local r = 0
+	for i, s in steps do
+		if x >= s then
+			r = i - 1
+		end
+	end
+	return r
+end
+
 local function updateReadout()
 	local r = result
-	local s = {}
-	local function line(t: string)
-		table.insert(s, t)
-	end
-	local function head(t: string)
-		line(string.format('<font color="#93a2b7"><b>%s</b></font>', t))
-	end
-	line("<b>" .. r.mode .. "</b>  " .. r.modeNote)
-	line(r.efNote)
-	line("")
-	head("PARCELS          SB     ML     MU")
-	line(string.format("CAPE J/kg    %s %s %s", cell(fmt(r.sb.cape)), cell(fmt(r.ml.cape)), cell(fmt(r.mu.cape))))
-	line(string.format("CIN  J/kg    %s %s %s", cell(fmt(r.sb.cin)), cell(fmt(r.ml.cin)), cell(fmt(r.mu.cin))))
-	line(string.format("LCL  m       %s %s %s", cell(fmt(r.sb.lcl)), cell(fmt(r.ml.lcl)), cell(fmt(r.mu.lcl))))
-	line(string.format("LFC  m       %s %s %s", cell(fmt(r.sb.lfc)), cell(fmt(r.ml.lfc)), cell(fmt(r.mu.lfc))))
-	line(string.format("EL   km      %s %s %s", cell(fmt(r.sb.el and r.sb.el / 1000, "%.1f")), cell(fmt(r.ml.el and r.ml.el / 1000, "%.1f")), cell(fmt(r.mu.el and r.mu.el / 1000, "%.1f"))))
-	line("")
-	head("WIND")
-	line(string.format("Shear 0-1/0-3/0-6  %3.0f/%3.0f/%3.0f kt", r.shear01 / KT, r.shear03 / KT, r.shear06 / KT))
-	line(string.format("SRH 0-1/0-3        %4.0f/%4.0f m²/s²", r.srh01, r.srh03))
-	line("Bunkers RM " .. windText(r.rm) .. "  LM " .. windText(r.lm))
-	line("")
-	head("COMPOSITES")
-	line(string.format("STP (fixed) %4.1f    SCP (approx.) %4.1f", r.stp, r.scp))
-	line("")
-	head("THERMO")
-	line(string.format("Lapse 0-3 km %3.1f  700-500 %3.1f K/km", r.lapse03, r.lapse75))
-	line(string.format("Precip. water %2.0f mm  Freezing %s m", r.pw, fmt(r.freezing)))
-	line("")
-	head("STORM LAB'S UPDRAFT")
+	-- the hazard type, in the header
+	local hz = r.hazard or "NONE"
+	local colour = HAZARD_COLOURS[hz] or HAZARD_COLOURS.NONE
+	hazardTag.Text = hz
+	hazardTag.TextColor3 = colour
+	hazardStroke.Color = colour
+	hazardTag.Size = UDim2.fromOffset(if #hz > 4 then 96 else 60, 26)
+	hazardWords.Position = UDim2.fromOffset(196 + hazardTag.Size.X.Offset + 10, 12)
+	hazardWords.Text = HAZARD_WORDS[hz] or ""
+	-- beside the hodograph: the storm mode, the tornado hint and the storm lab's own updraft
 	local share = Sounding.UPDRAFT_SHARE or 0.5
-	line(string.format("Peak %2.0f m/s  Top %4.1f km  Base %4.0f m", (r.mlAscent.peak or 0) * share, (r.mlAscent.top or 0) / 1000, r.mlAscent.lcl or 0))
-	readout.Text = table.concat(s, "\n")
+	readout.Text = table.concat({
+		'<font color="#93a2b7"><b>STORM MODE</b></font> <font color="#93a2b7">(rules of thumb)</font>',
+		"<b>" .. r.mode .. "</b>",
+		r.modeNote,
+		"",
+		'<font color="#93a2b7"><b>TORNADO</b></font>',
+		r.efNote,
+		"",
+		'<font color="#93a2b7"><b>STORM LAB\'S UPDRAFT</b></font>',
+		string.format(
+			"Peak %.0f m/s · top %.1f km · base %.0f m",
+			(r.mlAscent.peak or 0) * share,
+			(r.mlAscent.top or 0) / 1000,
+			r.mlAscent.lcl or 0
+		),
+	}, "\n")
+	-- the key numbers (the website's: MLCAPE, MLCIN, 0-6 km shear, 0-1 km SRH, STP)
+	local shear06kt = r.shear06 / KT
+	local capeRank = rankOf(r.ml.cape, { 0, 1000, 2500, 4000 })
+	setKey(keys[1], "Fuel", num(r.ml.cape), "MLCAPE J/kg", KEY_WORDS[capeRank + 1], capeRank)
+	local cin = r.ml.cin
+	setKey(keys[2], "Cap", cinText(cin), "MLCIN J/kg", if cin > -25 then "weak" elseif cin > -100 then "moderate" else "strong", 0)
+	local shearRank = rankOf(shear06kt, { 0, 30, 40, 60 })
+	setKey(keys[3], "Shear", num(shear06kt), "0-6 km kt", KEY_WORDS[shearRank + 1], shearRank)
+	local srhRank = rankOf(r.srh01, { 0, 100, 200, 400 })
+	setKey(keys[4], "Spin", num(r.srh01), "0-1 km SRH", KEY_WORDS[srhRank + 1], srhRank)
+	local stpRank = rankOf(r.stp, { 0, 1, 3, 6 })
+	setKey(keys[5], "Tornado", num(r.stp, 1), "STP", KEY_WORDS[stpRank + 1], stpRank)
+	-- the parcels (heights above the ground, m; LI at 500 hPa)
+	local cols = { {}, {}, {}, {}, {}, {}, {} }
+	for i, h in PARCEL_COLS do
+		table.insert(cols[i], "<b>" .. h .. "</b>")
+	end
+	for _, pr in { { "Surface", r.sb }, { "Mixed layer", r.ml }, { "Most unstable", r.mu } } do
+		local l = pr[2]
+		local row = { pr[1], num(l.cape), cinText(l.cin), num(l.lcl), num(l.li, 1), heightText(l.lfc, l.cape), heightText(l.el, l.cape) }
+		for i, v in row do
+			table.insert(cols[i], v)
+		end
+	end
+	for i, c in parcelCols do
+		c.Text = table.concat(cols[i], "\n")
+		c.TextColor3 = if i == 1 then C.dim else C.text
+	end
+	-- the lists: wind, thermodynamics, composites
+	local function fill(l: List, rows: { { string } })
+		local names, values = {}, {}
+		for _, row in rows do
+			table.insert(names, row[1])
+			table.insert(values, row[2])
+		end
+		l.names.Text = table.concat(names, "\n")
+		l.values.Text = table.concat(values, "\n")
+	end
+	local pwIn = r.pw / 25.4
+	fill(lists[1], {
+		{ "<b>Layer</b>", "<b>SRH · kt</b>" },
+		{ "0-1 km", string.format("%s · %s", num(r.srh01), num(r.shear01 / KT)) },
+		{ "0-3 km", string.format("%s · %s", num(r.srh03), num(r.shear03 / KT)) },
+		{ "0-6 km", "· " .. num(r.shear06 / KT) },
+		{ "0-8 km", "· " .. num(r.shear08 / KT) },
+		{ "", "" },
+		{ "Right mover", fromText(r.rm) },
+		{ "Left mover", fromText(r.lm) },
+		{ "Mean wind", fromText(r.mean) },
+		{ "Storm-rel. 4-6 km", num(r.srw46 / KT) .. " kt" },
+		{ "Critical angle", num(r.criticalAngle) .. "°" },
+	})
+	fill(lists[2], {
+		{ "Precip. water", num(pwIn, 2) .. " in" },
+		{ "3CAPE", num(r.cape03) .. " J/kg" },
+		{ "DCAPE", num(r.dcape) .. " J/kg" },
+		{ "Lapse 0-1 km", num(r.lapse01, 1) .. " °C/km" },
+		{ "Lapse 0-3 km", num(r.lapse03, 1) .. " °C/km" },
+		{ "Lapse 3-6 km", num(r.lapse36, 1) .. " °C/km" },
+		{ "Lapse 850-500", num(r.lapse85, 1) .. " °C/km" },
+		{ "Lapse 700-500", num(r.lapse75, 1) .. " °C/km" },
+		{ "Freezing level", num(r.freezing) .. " m" },
+		{ "Wet-bulb zero", num(r.wetBulbZero) .. " m" },
+		{ "RH low / mid", num(r.rhLow) .. " / " .. num(r.rhMid) .. " %" },
+		{ "MU mixing ratio", num(r.muMixing, 1) .. " g/kg" },
+		{ "Convective T", num(r.convectiveT * 9 / 5 + 32) .. " °F" },
+	})
+	local vtpTerms = string.format("%.2f × %.2f", math.clamp(r.cape03 / 50, 0, 2), math.max(0, r.lapse03) / 6.5)
+	fill(lists[3], {
+		{ "Supercell (SCP)", num(r.scp, 1) },
+		{ "Tornado (STP)", num(r.stp, 1) },
+		{ "Violent (VTP)", num(r.vtp, 1) },
+		{ "VTP = STP ×", vtpTerms },
+		{ "Hail (SHIP)", num(r.ship, 1) },
+		{ "Wind damage", num(r.windDamage, 1) },
+	})
 end
 
 local function updateSpawnNote()
 	if not result then
 		spawnNote = ""
-	elseif efChoice == "Random" then
-		spawnNote = "Spawn will plan a random EF rating."
-	elseif efChoice ~= "Auto" then
-		spawnNote = "Spawn will plan an " .. efChoice .. "."
-	elseif result.ef then
-		spawnNote = string.format("Spawn will plan an EF%d (from STP %.1f).", result.ef, result.stp)
+	elseif efChoice == "Auto" then
+		if result.ef then
+			spawnNote = string.format("Spawn will plan an EF%d (from STP %.1f).", result.ef, result.stp)
+		else
+			spawnNote = '<font color="#ffc857">This environment wouldn\'t usually make a tornado. The storm lab only builds tornadic supercells, so Spawn will plan a weak one (EF0).</font>'
+		end
 	else
-		spawnNote = '<font color="#ffc857">This environment wouldn\'t usually make a tornado. The storm lab only builds tornadic supercells, so Spawn will plan a weak one (EF0).</font>'
+		local want = if efChoice == "Random" then (randomEF or 0) else (tonumber(efChoice:sub(3)) or 0)
+		local name = "EF" .. want
+		if result.ef == want then
+			spawnNote = string.format("Spawn will plan an %s; the sounding reads as one (STP %.1f).", name, result.stp)
+		else
+			spawnNote = string.format(
+				'<font color="#ffc857">Spawn will plan an %s, but the sounding now reads as %s (STP %.1f). Set the EF again for a sounding made for it.</font>',
+				name,
+				if result.ef then "an EF" .. result.ef else "no tornado",
+				result.stp
+			)
+		end
 	end
 	showStatus()
 end
@@ -1192,7 +1433,7 @@ local function refresh()
 	updateReadout()
 	sourceNote = if source == "pasted"
 		then "<b>Imported sounding.</b> The sliders show the closest the controls come to it; moving one rebuilds the profile from them."
-		elseif source == "storm" then stormNote
+		elseif source == "storm" or source == "made" then stormNote
 		elseif source == "edited" then "<b>Hand-edited levels.</b> Moving a control rebuilds the profile from the controls."
 		else ""
 	updateSpawnNote()
@@ -1310,11 +1551,44 @@ resetButton.MouseButton1Click:Connect(function()
 	serverNote = ""
 end)
 
+-- (2026-12-05, the owner: "when ... setting to an EF level for a storm, make sure the sounding reflects that change")
+-- Setting a rating puts a sounding made for it on screen (Planner.soundingFor: as a planned storm of that rating
+-- draws its own - its STP in the rating's band), so what is shown is what the storm will be planned in. "Random"
+-- draws the rating as the storm lab does (Lifecycle.randomEF) and makes the sounding for it; Spawn plans that one.
+-- "Auto" leaves the sounding on screen as it is.
+local labRandom = Random.new()
+local function draw(): number
+	return labRandom:NextNumber()
+end
 efButton.MouseButton1Click:Connect(function()
 	local i = table.find(EF_CHOICES, efChoice) or 1
 	efChoice = EF_CHOICES[i % #EF_CHOICES + 1]
-	efButton.Text = "EF: " .. efChoice
-	updateSpawnNote()
+	randomEF = nil
+	local ef = tonumber(efChoice:sub(3))
+	if efChoice == "Random" then
+		ef = Lifecycle.randomEF(draw)
+		randomEF = ef
+	end
+	efButton.Text = if randomEF then string.format("EF: Rnd %d", randomEF) else "EF: " .. efChoice
+	if ef then
+		local made = Planner.soundingFor(draw, ef)
+		rows = Analysis.sanitize(made)
+		source = "made"
+		rebuild = false
+		values = Controls.fit(rows)
+		showAllControls()
+		stormNote = string.format(
+			"<b>A sounding made for an EF%d</b>%s: its STP is in the EF%d band, as a planned storm's would be. The sliders show the closest the controls come to it; moving one rebuilds the profile from them.",
+			ef,
+			if randomEF then " (the rating drawn at random)" else "",
+			ef
+		)
+		touched = true
+		awaitingOwn = false
+		dirty = true
+	else
+		updateSpawnNote()
+	end
 end)
 
 spawnButton.MouseButton1Click:Connect(function()
@@ -1323,7 +1597,7 @@ spawnButton.MouseButton1Click:Connect(function()
 	end
 	local ef
 	if efChoice == "Random" then
-		ef = -1
+		ef = randomEF or -1
 	elseif efChoice == "Auto" then
 		ef = result.ef or 0
 	else
@@ -1420,6 +1694,11 @@ end)
 
 local labIcon = topToggle("Sounding Lab", 1, function(on: boolean)
 	panel.Visible = on
+	-- (2026-12-05: the panel is as wide as the website's sounding view; Roblox's player list, always on top, would
+	-- sit over its Spawn and close buttons - hidden while the lab is open)
+	pcall(function()
+		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not on)
+	end)
 end)
 local function setOpen(open: boolean)
 	labIcon(open)

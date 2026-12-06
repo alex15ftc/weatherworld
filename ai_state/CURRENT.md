@@ -86,6 +86,11 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   within 5 km, blocks 5-10 km. The land's wind factor is only applied within 8 km / below 600 m (the radar's 30 km
   sweep had stalled the server). Not yet: a live storm watched crossing the old edge; roads between towns; damaged
   towns let go come back intact. Next: that check, then roads, then radar.
+  2026-12-06 (tornado-windfield 99a2543; Storm Lab v18, dev Lab v25, test-lab69): Sounding Lab shows the engine's
+  numbers by its formulas (STP now the engine's ML/CIN version; LI, 3CAPE, DCAPE, VTP, SHIP, WDP, lapse rates,
+  WBZ, critical angle, 0-8 km shear, SR 4-6 km wind, RH, hazard type) in the website's layout; planned and
+  EF-button soundings are made so their STP lies in the rating's band (offline 360/360). EF-button click not yet
+  tried in Studio (simulated clicks didn't reach the panel).
 - Hub UI design (2026-12-01, owner's request): the hub canvas and the website's Storm Glass controls rebuilt in Figma,
   "High Risk — Hub UI" (figma.com/design/C5WgeoCLcOw4g1U3DddRKn): colour/radius variables and text styles, Hub and
   Web component sets (buttons, tabs, toggles, chips, tags, nav items with the site's underline), Brand/Mark (the
