@@ -86,7 +86,7 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   within 5 km, blocks 5-10 km. The land's wind factor is only applied within 8 km / below 600 m (the radar's 30 km
   sweep had stalled the server). Not yet: a live storm watched crossing the old edge; roads between towns; damaged
   towns let go come back intact. Next: that check, then roads, then radar.
-  2026-12-06 (tornado-windfield 99a2543; dev Lab v25, test-lab69; Storm Lab still v17 - the upload was refused (409) while the place was open in Studio): Sounding Lab shows the engine's
+  2026-12-06 (tornado-windfield 99a2543; Storm Lab v20, dev Lab v25, test-lab69): Sounding Lab shows the engine's
   numbers by its formulas (STP now the engine's ML/CIN version; LI, 3CAPE, DCAPE, VTP, SHIP, WDP, lapse rates,
   WBZ, critical angle, 0-8 km shear, SR 4-6 km wind, RH, hazard type) in the website's layout; planned and
   EF-button soundings are made so their STP lies in the rating's band (offline 360/360). EF-button click not yet
