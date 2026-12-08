@@ -42,13 +42,34 @@ if (adminButton) {
     adminButton.classList.toggle('on', role === 'admin');
     adminButton.hidden = false;
   });
-  adminButton.addEventListener('click', async () => {
+  // The key is asked for in a small form under the button, not with prompt(): some browsers (the Claude app's own
+  // browser among them) never show a page's prompt() or alert().
+  const form = document.createElement('form');
+  form.className = 'site-admin-form';
+  form.hidden = true;
+  form.innerHTML = '<label for="siteAdminKey">Admin key</label><input id="siteAdminKey" type="password" autocomplete="current-password" spellcheck="false" required>'
+    + '<button type="submit">Sign in</button><button type="button" data-cancel>Cancel</button><p class="site-admin-form__note" role="status" aria-live="polite"></p>';
+  adminButton.after(form);
+  const input = form.querySelector('input'), note = form.querySelector('.site-admin-form__note');
+  const close = () => { form.hidden = true; input.value = ''; note.textContent = ''; adminButton.setAttribute('aria-expanded', 'false'); };
+  adminButton.setAttribute('aria-controls', 'siteAdminKey');
+  adminButton.addEventListener('click', () => {
     if (adminKey.get()) { adminKey.set(null); location.reload(); return; }
-    const key = prompt('Admin key');
+    if (!form.hidden) { close(); return; }
+    form.hidden = false; adminButton.setAttribute('aria-expanded', 'true'); input.focus();
+  });
+  form.querySelector('[data-cancel]').addEventListener('click', () => { close(); adminButton.focus(); });
+  form.addEventListener('keydown', event => { if (event.key === 'Escape') { close(); adminButton.focus(); } });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const key = input.value.trim();
     if (!key) return;
-    adminKey.set(key.trim());
-    if (await roleNow() === 'admin') location.reload();
-    else { adminKey.set(null); alert('That key was not accepted.'); }
+    note.textContent = 'Checking…';
+    adminKey.set(key);
+    if (await roleNow() === 'admin') { location.reload(); return; }
+    adminKey.set(null);
+    note.textContent = 'That key was not accepted.';
+    input.select();
   });
 }
 

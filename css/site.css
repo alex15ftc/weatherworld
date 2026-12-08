@@ -56,6 +56,14 @@ body.doc [hidden] { display: none !important; }
 .site-admin { appearance: none; background: none; border: 0; border-radius: 0; padding: 0; width: auto; color: var(--frost-3); font: 500 12.5px var(--sans); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; min-height: 0; }
 .site-admin:hover { color: var(--frost); }
 .site-admin.on { color: var(--accent); font-weight: 700; }
+.site-top__right { position: relative; }
+.site-admin-form { position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; display: grid; grid-template-columns: 1fr auto auto; gap: 6px 8px; align-items: center; width: min(340px, calc(100vw - 32px)); padding: 10px 12px; background: #0f1828; border: 1px solid var(--edge-soft); border-radius: var(--r-sm, 6px); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+.site-admin-form label { grid-column: 1 / -1; color: var(--frost-2); font: 600 12.5px var(--sans); }
+.site-admin-form input { min-width: 0; height: 30px; padding: 0 8px; background: #0b1220; color: var(--frost); border: 1px solid var(--edge-soft); border-radius: 4px; font: 400 13px var(--mono); }
+.site-admin-form button { height: 30px; padding: 0 10px; border-radius: 4px; border: 1px solid var(--edge-soft); background: none; color: var(--frost-2); font: 600 12.5px var(--sans); cursor: pointer; }
+.site-admin-form button[type="submit"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.site-admin-form__note { grid-column: 1 / -1; margin: 0; min-height: 0; color: var(--frost-3); font-size: 12px; }
+.site-admin-form__note:empty { display: none; }
 .site-clock { flex: none; font: 400 12.5px/1.2 var(--mono); white-space: nowrap; color: var(--frost-2); }
 .site-clock b { color: var(--frost); font-weight: 600; }
 @media (max-width: 720px) { .site-top__note { display: none; } .site-top__bar { justify-content: flex-end; } }
