@@ -15,6 +15,22 @@ const LINEAR_MODES = ['broken line', 'linear segment', 'QLCS with embedded super
 const UNDERCUTTING_RANGE_F = [1.5, 6];
 const ramp = (value, low, high) => clamp(((Number(value) || 0) - low) / (high - low), 0, 1);
 
+// Storm propensity (2026-12-08, the owner's choice for the game): storms are more ready to turn tornadic than the air
+// around them would make them in reality, most of all in modest air. They take up the low-level rotation ingredients
+// around them (0-1 and 0-3 km helicity, 0-1 km shear, STP and VTP) raised by `gain` where those are small, less as they
+// grow: value x (1 + (gain - 1) s / (s + value)), s each measure's scale below. A modest environment then makes the
+// storms a stronger one makes in the real record, while the strongest setups stay near their own. The deep-layer
+// shear, 0-3 km shear and SCP, which set storm mode, hail and lines, are the air's own. The air itself, the
+// mesoanalysis and the soundings keep their values; storm motion is the air's. A world can carry its own gain
+// (world.stormPropensity; tests).
+// (2026-12-08, with the map's own low-level winds brought to real values (RegionalAtmosphere balanceRadiusKm): one
+// flat gain of 1.3 on every shear, helicity and index gave the original tornado count but doubled the EF4+ share, 0.98
+// to 2.26%, and tripled the CIG3 tornado days; fading with strength (gain 1.6) kept those but raised the deep shear storms
+// felt, so supercells took 64% of storm time against 51, lines 12 against 21, and hail reports a day 119 to 203. On the
+// rotation ingredients alone, gain 2: the original's scorecard within tolerance on every line, nothing moved.)
+export const STORM_PROPENSITY = Object.freeze({ gain: 2, scales: Object.freeze({ srh: 250, shear01Kt: 20, stp: 2 }) });
+const raised = (value, scale, gain) => { const v = Math.max(0, Number(value) || 0); return v * (1 + (gain - 1) * scale / (scale + v)); };
+
 // The 0-6 km mean wind and the 0-6 km shear (kt, east and north) of one cell's column, as the sounding takes them
 // (sounding.js meanWindLayer and bunkers): the wind every 250 m from the ground to 6 km, between the surface, 850, 700,
 // 500 and 250 mb, the direction turned and the speed changed in proportion to the height between them, and the shear
@@ -99,7 +115,8 @@ export function sampleStormEnvironment(world, xKm, yKm) {
   // The boundary's orientation, from the density gradient (weighted by its strength): its normal points into the dense air.
   const normal = cells.reduce((sum, cell) => { const s = Number(cell.features?.densityGradientK100) || 0; sum.e += s * (Number(cell.features?.densityGradientEast) || 0); sum.n += s * (Number(cell.features?.densityGradientNorth) || 0); return sum; }, { e: 0, n: 0 });
   const organization = diagnoseOrganizationTendency(world, xKm, yKm, surfaceWind, wind500, boundaryInfluence, undercutting, normal, densityGradient);
-  const cape = mean(cell => cell.derived.cape), srh = mean(cell => cell.derived.srh), bulkShear = mean(cell => cell.derived.bulkShear);
+  const gain = Number.isFinite(world.stormPropensity) ? world.stormPropensity : STORM_PROPENSITY.gain, scale = STORM_PROPENSITY.scales;
+  const cape = mean(cell => cell.derived.cape), srh = raised(mean(cell => cell.derived.srh), scale.srh, gain), bulkShear = mean(cell => cell.derived.bulkShear);
   const lcl = mean(cell => cell.derived.lclAgl ?? Math.max(0, (cell.derived.lcl ?? 0) - (cell.terrain?.elevationM ?? 0)));
   const warmSector = mean(cell => Number(cell.features?.warmSector) || 0);
   // Ingredient diagnostics of the sampled air: a warm-sector environment favouring discrete
@@ -116,12 +133,12 @@ export function sampleStormEnvironment(world, xKm, yKm) {
     // hangs from it - StormAppearance funnelHeights; read only)
     temperature: mean(cell => cell.surface.temperature),
     // The shear and helicity above the lowest km too: what a storm fed from above the ground takes in.
-    srh03: mean(cell => cell.derived?.sounding?.srh03 ?? cell.derived.srh), shear01: mean(cell => cell.derived?.sounding?.shear01 ?? 0), shear03: mean(cell => cell.derived?.sounding?.shear03 ?? 0),
+    srh03: raised(mean(cell => cell.derived?.sounding?.srh03 ?? cell.derived.srh), scale.srh, gain), shear01: raised(mean(cell => cell.derived?.sounding?.shear01 ?? 0), scale.shear01Kt, gain), shear03: mean(cell => cell.derived?.sounding?.shear03 ?? 0),
     // Height of the wet-bulb zero above the ground (m): how far hail falls through melting air.
     wetBulbZeroAglM: mean(cell => cell.derived?.sounding?.wetBulbZeroAglM ?? 3000),
     cin: mean(cell => cell.derived.cin), sbcin: mean(cell => cell.derived.sbcinMagnitude ?? cell.derived.cin), srh, outflowContrastK, densityGradient, moistureGradient,
-    stp: mean(cell => cell.derived.stp ?? 0), rawStp: mean(cell => cell.derived.rawStp ?? cell.derived.stp ?? 0),
-    vtp: mean(cell => cell.derived.vtp ?? 0), synopticTornadoSupport: mean(cell => cell.derived.synopticTornadoSupport ?? 0), scp: mean(cell => cell.derived.scp ?? 0),
+    stp: raised(mean(cell => cell.derived.stp ?? 0), scale.stp, gain), rawStp: raised(mean(cell => cell.derived.rawStp ?? cell.derived.stp ?? 0), scale.stp, gain),
+    vtp: raised(mean(cell => cell.derived.vtp ?? 0), scale.stp, gain), synopticTornadoSupport: mean(cell => cell.derived.synopticTornadoSupport ?? 0), scp: mean(cell => cell.derived.scp ?? 0),
     bulkShear, lcl,
     lapseRate700500: mean(cell => cell.derived?.lapseRate700500 ?? 6.5), lapseRate03: mean(cell => cell.derived?.lapseRate03km ?? 6.5),
     // CAPE of the mixed-layer parcel in the lowest 3 km (J/kg): with lapseRate03, the low-level instability a tornado's

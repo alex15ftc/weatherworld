@@ -10,12 +10,13 @@ import path from 'node:path';
 import v8 from 'node:v8';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { QuasiGeostrophicModel, QG_DEFAULTS } from './QuasiGeostrophicModel.js';
+import { QG_DEFAULTS } from './QuasiGeostrophicModel.js';
+import { createLargeScaleModel } from './largeScaleModel.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const SOURCES = ['js/atmosphere/QuasiGeostrophicModel.js', 'js/scenarios/math.js'];
+const SOURCES = ['js/atmosphere/QuasiGeostrophicModel.js', 'js/atmosphere/ThreeLayerModel.js', 'js/scenarios/math.js'];
 // What a model carries from one step to the next (the rest is worked out afresh each step).
-const FIELDS = ['q1', 'q2', 'psi1', 'psi2', 'moisture', 'rain', 'ascentCooling', 'surfaceTheta', 'surfaceMoisture'];
+const fieldsOf = model => [...model.stateKeys, 'rain', 'ascentCooling'];
 let codeHash = null;
 
 function cacheDir() {
@@ -32,15 +33,15 @@ function keyFor(options, seconds) {
 // A model with these settings run `seconds` from its start, from the cache when it is there.
 export function spunUpModel(options, seconds) {
   const dir = cacheDir();
-  const run = () => { const model = new QuasiGeostrophicModel(options); model.advance(seconds); return model; };
+  const run = () => { const model = createLargeScaleModel(options); model.advance(seconds); return model; };
   if (!dir || !(seconds > 0)) return run();
   let file;
   try { file = path.join(dir, `qg-${options.seed ?? 1}-${keyFor(options, seconds)}.bin`); } catch { return run(); }
   try {
-    const saved = v8.deserialize(fs.readFileSync(file)), model = new QuasiGeostrophicModel(options);
+    const saved = v8.deserialize(fs.readFileSync(file)), model = createLargeScaleModel(options);
     // (What v8.deserialize gives are views of the whole file's bytes; the history is copied out
     // of them so that a world saved later does not carry the file along.)
-    for (const key of FIELDS) model[key].set(saved[key]);
+    for (const key of fieldsOf(model)) model[key].set(saved[key]);
     model.time = saved.time; model.history = saved.history.map(set => set.map(values => values && values.slice()));
     return model;
   } catch { /* not saved yet, or unreadable: run it */ }
@@ -48,7 +49,7 @@ export function spunUpModel(options, seconds) {
   try {
     fs.mkdirSync(dir, { recursive: true });
     const temporary = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(temporary, v8.serialize({ ...Object.fromEntries(FIELDS.map(key => [key, model[key]])), time: model.time, history: model.history }));
+    fs.writeFileSync(temporary, v8.serialize({ ...Object.fromEntries(fieldsOf(model).map(key => [key, model[key]])), time: model.time, history: model.history }));
     fs.renameSync(temporary, file);
   } catch { /* a cache that cannot be written is only slower */ }
   return model;

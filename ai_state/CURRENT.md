@@ -1,6 +1,6 @@
 # Current
 
-Updated: 2026-11-30
+Updated: 2026-12-09
 
 <!-- Rewrite in place when the objective, what is true now, next actions, or blockers
      change. Write plain sentences a reader with no context can act on. Respect each
@@ -18,6 +18,17 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
 
 ## True Now
 
+- Engine realism batch (2026-12-09, owner's request; on main, engine deployed from it, a new world): the cap's lid
+  comes in along the south edge by back-trajectory (it entered only on the western fifth); the map's small low-level
+  pressure patterns no longer add 30-65 kt balanced wind; storms over-perform their environment (storm propensity 2);
+  the steering aims at the best tornado setup; the large-scale jet is 1.5 m/s weaker (TECH_DECISIONS 2026-12-09).
+  Regression suite against the original engine (8 x 10): no regressions; tornadoes a day 19.5 to 21.5, EF2+ 3.99 to
+  4.26, MDT+HIGH 30 to 39%, below Slight 11.3 to 8.75%, storms 45 to 39 mph, line time 21 to 27%. Warm-sector median
+  day: 850 mb jet 59 to 46 kt, 0-1 km helicity 527 to 316, 500 mb jet 78 to 68 kt, deepest low 977 to 988 hPa. Tests
+  changed: atmosphere-world (birth check is where a storm formed; pool recovery over a day, alone in the twin) and
+  radar-simulator (inflow air must be moist and unstable; seed 1). Also on main, off by default: the three-layer
+  large-scale model (`ThreeLayerModel.js`, `docs/THREE-LAYER-DESIGN.md`) and tools `tools/regression/
+  synoptic-outcomes.mjs`, `warm-sector.mjs`, `tools/engine/outer-fingerprint.mjs`.
 - High Risk hub, Sandbox and Lab (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it; the owner
   publishes the places and must turn HTTP requests on in each): the experience
   (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start
@@ -697,6 +708,10 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
 
 ## Next
 
+00000a. Engine realism (2026-12-09): owner to choose steering by the map's own layer (A: nudge toward its own STP every
+   few hours, cheap; B: run the map's layer ahead for a few candidates, ~3-5x its compute at planning). Open: 500 mb
+   flow over the warm sector is SSW (~215 deg) where real severe days are SW-WSW; hail read as debris on radar seeds 2,
+   4, 5; Day 1 outlook reads the real environment, so it may under-call tornadoes (owner: maybe wanted).
 00000. Tornado sound: listen in a Studio play test (F2 debug tornado: Wedge, Rope) and tune the layer mix; then,
    with the owner's go-ahead, upload loop_noise/loop_brown/loop_debris through Studio's MCP and record the ids
    in `Client/Modules/TornadoAudio/Assets.luau` so live servers hear tornadoes.

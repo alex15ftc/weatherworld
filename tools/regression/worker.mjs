@@ -32,7 +32,8 @@ const started = Date.now();
 
 // REG_STEERING: JSON settings for RegionSteering (a test of steering options; unset, the defaults).
 // REG_QG: JSON settings for the large-scale model (QuasiGeostrophicModel; unset, the defaults).
-const atmosphere = new AtmosphereWorld({ seed, steering: JSON.parse(process.env.REG_STEERING || "{}"), qg: JSON.parse(process.env.REG_QG || "{}") }), world = atmosphere.world, n = world.width * world.height;
+// REG_REGIONAL: JSON settings for the regional layer (RegionalAtmosphere); REG_PROPENSITY: the storms' gain (environmentSampling).
+const atmosphere = new AtmosphereWorld({ seed, steering: JSON.parse(process.env.REG_STEERING || "{}"), qg: JSON.parse(process.env.REG_QG || "{}"), regional: JSON.parse(process.env.REG_REGIONAL || '{}'), stormPropensity: process.env.REG_PROPENSITY ? Number(process.env.REG_PROPENSITY) : null }), world = atmosphere.world, n = world.width * world.height;
 const regional = atmosphere.regional, cellKm = world.cellSizeKm;
 const places = placesFor(world);
 const startHour = world.stormEngine?.validHourUtc ?? world.validHourUtc;

@@ -970,7 +970,7 @@ function carryOverProblem(engineState) {
     takeUpCodeJet(probe);
     probe.advance(0.5);
     const finite = values => { for (let i = 0; i < values.length; i++) if (!Number.isFinite(values[i])) return false; return true; };
-    for (const key of ['q1', 'q2', 'psi1', 'psi2', 'moisture', 'surfaceTheta', 'surfaceMoisture']) if (probe.model[key] && !finite(probe.model[key])) return `model ${key} not finite`;
+    for (const key of probe.model.stateKeys ?? ['q1', 'q2', 'psi1', 'psi2', 'moisture', 'surfaceTheta', 'surfaceMoisture']) if (probe.model[key] && !finite(probe.model[key])) return `model ${key} not finite`;
     for (const [key, values] of Object.entries(probe.regional)) if ((values instanceof Float32Array || values instanceof Float64Array) && !finite(values)) return `regional ${key} not finite`;
     return null;
   } catch (error) { return error?.message ?? String(error); }

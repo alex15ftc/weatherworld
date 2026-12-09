@@ -94,6 +94,15 @@ export const REGIONAL_DEFAULTS = Object.freeze({
   // Cells over which the pressure responds to low-level temperature contrasts, and how long
   // the day's heat stays in the air after sunset.
   thermalSmoothingCells: 8, residualHeatHours: 8,
+  // Balanced winds of the map's own low-level pressure patterns (the heating's, the fronts', the cold domes', the
+  // frontal waves' and the lee trough's) fade below the low-level air's deformation radius, balanceRadiusKm: a pattern
+  // much narrower than it is held by ageostrophic flow (a sea-breeze-like circulation), not by a balanced wind
+  // (geostrophic adjustment; Gill 1982, ch. 7). The winds come from the pressure filtered as (1 - Ld^2 del^2) p_bal = p;
+  // the pressure itself is kept. 0: every pattern fully balanced (before 2026-12-08).
+  // (2026-12-08: fully balanced, these patterns added 30-65 kt to the warm sector's 850 mb wind (90th percentile) on
+  // top of the outer model's 40-60 kt and the night jet's 15-30: 850 mb jets of 80-120 kt and 0-1 km helicity of
+  // 800-1,200 on ordinary nights, where real outbreak nights have 50-70 kt and 300-500.)
+  balanceRadiusKm: 250,
   // The same for the contrasts between air masses that the wind has brought together (fronts):
   // their cold air is shallow (coldAirDepthM), and the pressure follows its edge more closely.
   airMassPressureSmoothingCells: 2,
@@ -263,6 +272,15 @@ export const REGIONAL_DEFAULTS = Object.freeze({
   // was with the lid covering at most 0.6-0.7 of the map; 316 to 315.5 on 2026-10-16 once the lid
   // air came in whole, and 317 gave quiet days on half the days.)
   lidSourceThetaK: 315.5,
+  // Lid air across the southern side (2026-12-07): the air entering there at 700 mb left the high ground lidSourceSouthKm
+  // to the south, where its trajectory, followed back along the 700 mb wind, crossed that latitude: lid air if that was
+  // west of the plateau's edge (the geography's middle, eastShare 0.5, spread over lidEdgeShare either side), thinned by
+  // its time on the way (emlLifetimeDays). Under a south wind that is the western half as before; under a south-west
+  // wind the plume reaches across the whole southern side, as real elevated mixed layers spread over the warm sector
+  // ahead of a trough. (Until then the western half of the southern side only, whatever the wind: on outbreak days the
+  // warm sector under 40-60 kt south-west flow at 700 mb had no lid, a median MLCIN under 10 J/kg at 21Z and 40-50
+  // storms at once.)
+  lidSourceSouthKm: 500, lidEdgeShare: 0.1,
   airMassRelaxationDays: 2,
   // Convective adjustment (step): the margin (K) the low-level air may stand above 700 mb's potential
   // temperature, and how fast it mixes down past it.
@@ -469,11 +487,14 @@ export class RegionalAtmosphere {
   outer(xm, ym) {
     const m = this.model, gx = xm / m.d, gy = ym / m.d - 0.5, shift = this.origin.y - (this.homeY ?? this.origin.y);
     const i0 = Math.floor(gx), j0 = Math.floor(gy), tx = gx - i0, ty = gy - j0;
-    const out = { upperU: 0, upperV: 0, lowerU: 0, lowerV: 0, layerK: 0, lowPsi: 0, midPsi: 0, ascentKh: 0, surfaceK: 0, surfaceQ: 0, moistureGkg: 0, north: ym - m.lengthY / 2 - shift };
+    const out = { upperU: 0, upperV: 0, lowerU: 0, lowerV: 0, bottomDU: 0, bottomDV: 0, middleDU: 0, middleDV: 0, layerK: 0, lowPsi: 0, midPsi: 0, ascentKh: 0, surfaceK: 0, surfaceQ: 0, moistureGkg: 0, north: ym - m.lengthY / 2 - shift };
     for (const [di, dj, w] of [[0, 0, (1 - tx) * (1 - ty)], [1, 0, tx * (1 - ty)], [0, 1, (1 - tx) * ty], [1, 1, tx * ty]]) {
       const f = m.fieldsAt(((i0 + di) % m.nx + m.nx) % m.nx, j0 + dj);
       // (The west winds without their mean: the mean is the map's own; see below.)
       out.upperU += w * (f.upperWind.u - f.upperMeanU); out.upperV += w * f.upperWind.v; out.lowerU += w * (f.lowerWind.u - f.lowerMeanU); out.lowerV += w * f.lowerWind.v;
+      // (three layers: how the bottom (850 mb) and middle (600 mb) layers' winds differ from the lower troposphere's mass-
+      // weighted wind, which is the two-layer model's lower layer; zero with two layers)
+      if (f.bottomWind) { out.bottomDU += w * (f.bottomWind.u - f.lowerWind.u); out.bottomDV += w * (f.bottomWind.v - f.lowerWind.v); out.middleDU += w * (f.middleWind.u - f.lowerWind.u); out.middleDV += w * (f.middleWind.v - f.lowerWind.v); }
       out.layerK += w * f.layerTemperatureK; out.lowPsi += w * f.lowerDisturbanceStreamfunction; out.midPsi += w * f.midStreamfunction; out.ascentKh += w * (f.ascentCoolingKh ?? 0); out.surfaceK += w * (f.surfaceThetaK ?? 0); out.surfaceQ += w * (f.surfaceMoistureGkg ?? 0); out.moistureGkg += w * (f.moistureGkg ?? 0);
     }
     // The mean state's fall of temperature and height northward is taken about the map's own
@@ -498,11 +519,21 @@ export class RegionalAtmosphere {
   // that layer's wind: the lower layer is the whole lower troposphere, and carrying its
   // systems further down along the shear would weaken them toward the ground, where real
   // lows and their winds are strongest.
+  //
+  // With the three-layer model (docs/THREE-LAYER-DESIGN.md) the lower troposphere has two layers, about 850 and 600 mb,
+  // whose mass-weighted mean is the lower layer above. Their differences from it are added on top: all of the bottom
+  // layer's at 850 mb and below, the middle layer's at 600 mb, each straight in pressure in between and fading to none at
+  // 250 mb. With the second mode at rest the differences are zero and the winds are the two-layer model's to the bit.
   windAt(outer, pressure) {
     const s = (750 - pressure) / 500, between = Math.max(0, s), p = this.params;
     const mean = (outer.lowerMeanU + s * (outer.upperMeanU - outer.lowerMeanU)) * (1 - p.mountainBlocking * ramp(pressure, p.crestPressureHpa, 850));
     const lowerU = outer.lowerU - outer.lowerMeanU, upperU = outer.upperU - outer.upperMeanU;
-    return { u: mean + lowerU + between * (upperU - lowerU), v: outer.lowerV + between * (outer.upperV - outer.lowerV) };
+    const wind = { u: mean + lowerU + between * (upperU - lowerU), v: outer.lowerV + between * (outer.upperV - outer.lowerV) };
+    if (outer.bottomDU || outer.bottomDV || outer.middleDU || outer.middleDV) {
+      const b = pressure >= 850 ? 1 : pressure >= 600 ? (pressure - 600) / 250 : 0, m = pressure >= 850 ? 0 : pressure >= 600 ? 1 - b : Math.max(0, (pressure - 250) / 350);
+      wind.u += b * outer.bottomDU + m * outer.middleDU; wind.v += b * outer.bottomDV + m * outer.middleDV;
+    }
+    return wind;
   }
 
   // Pressure pattern near the ground (hPa about the mean): the lower layer's systems, plus the
@@ -534,13 +565,32 @@ export class RegionalAtmosphere {
   // (v = dp/dx / (rho f)); the trough is shallow and is gone by 700 mb.
   // The lee trough over the map (hPa) and the balanced wind it adds near the ground (m/s, east
   // and north), worked out from its pressure as the other pressure patterns are.
+  // The part of a map pressure field (any units) that holds a balanced wind: (1 - Ld^2 del^2) out = field with
+  // no flow through the edges, solved exactly in cosine modes (balanceRadiusKm; the field itself when 0).
+  balancedShare(field) {
+    const { nx, ny, dx } = this, radius = this.params.balanceRadiusKm * 1000;
+    if (!(radius > 0)) return field;
+    const cosines = this.cosineModes ??= { x: cosineBasis(nx), y: cosineBasis(ny) }, { x: cx, y: cy } = cosines, a = (radius / dx) ** 2;
+    const modes = new Float64Array(nx * ny), row = new Float64Array(nx * ny);
+    for (let y = 0; y < ny; y++) for (let i = 0; i < nx; i++) { let sum = 0; for (let x = 0; x < nx; x++) sum += cx[i * nx + x] * field[y * nx + x]; row[y * nx + i] = sum; }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      let sum = 0; for (let y = 0; y < ny; y++) sum += cy[j * ny + y] * row[y * nx + i];
+      modes[j * nx + i] = sum / (1 + a * ((2 - 2 * Math.cos(Math.PI * i / nx)) + (2 - 2 * Math.cos(Math.PI * j / ny))));
+    }
+    const back = new Float64Array(nx * ny), out = new Float64Array(nx * ny);
+    for (let y = 0; y < ny; y++) for (let i = 0; i < nx; i++) { let sum = 0; for (let j = 0; j < ny; j++) sum += cy[j * ny + y] * modes[j * nx + i]; back[y * nx + i] = sum; }
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { let sum = 0; for (let i = 0; i < nx; i++) sum += cx[i * nx + x] * back[y * nx + i]; out[y * nx + x] = sum; }
+    return out;
+  }
+
   leeTroughField(outers) {
     const { nx, ny, dx } = this, f0 = this.model.params.f0, n = nx * ny;
     const pressure = this.leeHpa ??= new Float64Array(n), u = this.leeU ??= new Float64Array(n), v = this.leeV ??= new Float64Array(n);
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) pressure[y * nx + x] = this.leeTrough(x, outers[y * nx + x]).pressureHpa;
+    const held = this.balancedShare(pressure);
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
       const k = y * nx + x, e = Math.min(nx - 1, x + 1), w = Math.max(0, x - 1), north = Math.max(0, y - 1), south = Math.min(ny - 1, y + 1);
-      const eastward = (pressure[y * nx + e] - pressure[y * nx + w]) * 100 / ((e - w) * dx), northward = (pressure[north * nx + x] - pressure[south * nx + x]) * 100 / ((south - north) * dx);
+      const eastward = (held[y * nx + e] - held[y * nx + w]) * 100 / ((e - w) * dx), northward = (held[north * nx + x] - held[south * nx + x]) * 100 / ((south - north) * dx);
       u[k] = -northward / (RHO_AIR * f0); v[k] = eastward / (RHO_AIR * f0);
     }
   }
@@ -682,15 +732,16 @@ export class RegionalAtmosphere {
     pressure = smooth(pressure, p.thermalSmoothingCells);
     airMass = smooth(airMass, p.airMassPressureSmoothingCells);
     deep = smooth(deep, p.thermalSmoothingCells);
-    const cyclone = smooth(this.cyclone, p.cycloneSmoothingCells);
+    const cyclone = smooth(this.cyclone, p.cycloneSmoothingCells), deepHeld = this.balancedShare(deep);
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
       const k = y * nx + x, e = Math.min(nx - 1, x + 1), w = Math.max(0, x - 1), north = Math.max(0, y - 1), south = Math.min(ny - 1, y + 1);
-      this.domeU[k] = -(deep[north * nx + x] - deep[south * nx + x]) / ((south - north) * dx) / (RHO_AIR * f0); this.domeV[k] = (deep[y * nx + e] - deep[y * nx + w]) / ((e - w) * dx) / (RHO_AIR * f0);
+      this.domeU[k] = -(deepHeld[north * nx + x] - deepHeld[south * nx + x]) / ((south - north) * dx) / (RHO_AIR * f0); this.domeV[k] = (deepHeld[y * nx + e] - deepHeld[y * nx + w]) / ((e - w) * dx) / (RHO_AIR * f0);
     }
     for (let k = 0; k < n; k++) pressure[k] += airMass[k] + deep[k] + cyclone[k];
+    const held = this.balancedShare(pressure);
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
       const k = y * nx + x, e = Math.min(nx - 1, x + 1), w = Math.max(0, x - 1), north = Math.max(0, y - 1), south = Math.min(ny - 1, y + 1);
-      const eastward = (pressure[y * nx + e] - pressure[y * nx + w]) / ((e - w) * dx), northward = (pressure[north * nx + x] - pressure[south * nx + x]) / ((south - north) * dx);
+      const eastward = (held[y * nx + e] - held[y * nx + w]) / ((e - w) * dx), northward = (held[north * nx + x] - held[south * nx + x]) / ((south - north) * dx);
       this.thermalHpa[k] = pressure[k] / 100; this.thermalU[k] = -northward / (RHO_AIR * f0); this.thermalV[k] = eastward / (RHO_AIR * f0);
     }
   }
@@ -762,6 +813,14 @@ export class RegionalAtmosphere {
   }
 
   // How far east a column is across the geography (0 at its western edge, 1 at its eastern, and 1 beyond).
+  // Share of lid air (0-1) in the 700 mb air entering across the southern side at column x under the 700 mb wind w
+  // (m/s): its back-trajectory to lidSourceSouthKm south of the map, west of the plateau's edge or not, thinned on the way.
+  southLidShare(x, w) {
+    const p = this.params;
+    if (!(w.v > 0.5)) return this.eastShare(x) < 0.5 ? 1 : 0;   // (no inflow from the south to follow back: the old rule)
+    const back = x - (w.u / w.v) * p.lidSourceSouthKm * 1000 / this.dx, travelDays = p.lidSourceSouthKm * 1000 / w.v / DAY;
+    return (1 - ramp(this.eastShare(back), 0.5 - p.lidEdgeShare, 0.5 + p.lidEdgeShare)) * Math.exp(-travelDays / p.emlLifetimeDays);
+  }
   eastShare(x) { const p = this.params; return clamp((x + this.geographyOffset) / ((p.geographyColumns ?? this.nx) - 1), 0, 1); }
   // The ground at a cell (m): the slope with the map's hills on it (groundReliefM).
   groundAt(x, y) { const relief = this.params.groundReliefM; return this.terrainAt(x) + (relief ? relief[y * this.nx + x] ?? 0 : 0); }
@@ -939,9 +998,28 @@ export class RegionalAtmosphere {
       // what enters is what the edge itself holds. (Until 2026-10-16 the share came from the edge
       // cell's own terrain, about 1,050 m: the lid never covered more than 0.6-0.7 of the moist
       // air, 700 mb stayed near 9 C and the cap was gone by 21Z almost everywhere.)
-      const offPlateau = (sx, sy) => sx === 0 || (sy === ny - 1 && this.eastShare(sx) < 0.5);
-      this.advect(this.eml, midWind, (sx, sy) => (offPlateau(sx, sy) ? 1 : ramp(world.cells[sy][sx].terrain.elevationM, p.emlSourceTerrainM - 300, p.emlSourceTerrainM)), dt, (sx, sy) => !offPlateau(sx, sy));
-      this.advect(this.lidTheta, midWind, (sx, sy) => (offPlateau(sx, sy) ? p.lidSourceThetaK + p.temperatureShare[700] * (outers[sy * nx + sx].layerK - this.referenceLayerK) : this.lidTheta[sy * nx + sx]), dt, (sx, sy) => !offPlateau(sx, sy));
+      const lidIn = (sx, sy) => (sx === 0 ? 1 : sy === ny - 1 ? this.southLidShare(sx, midWind(sx, sy)) : 0);
+      const offPlateau = (sx, sy) => lidIn(sx, sy) > 0;
+      // The lid's warmth is its source's: the outer model's warmth where the air left the high ground, lidSourceSouthKm back
+      // along the 700 mb wind, not at the edge it crosses. (2026-12-07: taken at the edge, a trough near the map's western
+      // side gave the lid entering there that trough's cold: on seed 1's High day the lid over the warm sector was 310.6 K
+      // and 700 mb 6 C, where the air it came from, ahead of the trough, was 313-321 K.)
+      const lidSource = (sx, sy) => {
+        const w = midWind(sx, sy), speed = Math.hypot(w.u, w.v) || 1, back = p.lidSourceSouthKm * 1000 / this.dx;
+        const upstream = this.outerAt(sx - w.u / speed * back, sy + w.v / speed * back);
+        return p.lidSourceThetaK + p.temperatureShare[700] * (upstream.layerK - this.referenceLayerK);
+      };
+      const terrainLid = (sx, sy) => ramp(world.cells[sy][sx].terrain.elevationM, p.emlSourceTerrainM - 300, p.emlSourceTerrainM);
+      // The lid's warmth is carried as the lid air's own: its heat (warmth times share of lid air) and its share move
+      // together and the warmth is the one over the other, so air with little or no lid in it does not mix its stale value
+      // into a plume's. (2026-12-07: carried on its own, the field kept cooling for days wherever no lid air was, and a new
+      // plume's leading part was interpolated with those values: over the warm sector on seed 1's High day the lid was
+      // 310.6 K, 5-10 K under the 313-321 K it left the plateau with, and the cap 700 mb median 6 C.)
+      const lidInflow = (sx, sy) => { const share = lidIn(sx, sy); return share > 0 ? Math.max(share, terrainLid(sx, sy)) : terrainLid(sx, sy); };
+      const heat = Float64Array.from(this.eml, (share, k) => share * this.lidTheta[k]);
+      this.advect(heat, midWind, (sx, sy) => { const share = lidIn(sx, sy), k = sy * nx + sx; return share > 0 ? lidInflow(sx, sy) * lidSource(sx, sy) : lidInflow(sx, sy) * this.lidTheta[k]; }, dt, (sx, sy) => !offPlateau(sx, sy));
+      this.advect(this.eml, midWind, lidInflow, dt, (sx, sy) => !offPlateau(sx, sy));
+      for (let k = 0; k < heat.length; k++) if (this.eml[k] > 1e-3) this.lidTheta[k] = Math.min(p.lidMaxThetaK, heat[k] / this.eml[k]);
     }
 
     world.validHourUtc = this.hourUtc;
@@ -1378,6 +1456,14 @@ function columnProfile(airTheta, airMassDepth, lapseAbove, zCap, jump, theta700,
 }
 // The profile's potential temperature about a height, averaged over 400 m: the inversion is a layer a few hundred m thick, not a
 // step, and 850 mb read off a step jumped by up to 8 K between neighbouring cells (2026-10-26).
+// Orthonormal cosine (DCT-II) basis of n points, row i = mode i: the eigenvectors of the n-point Laplacian with no flux
+// through the ends, eigenvalue -(2 - 2 cos(pi i / n)) per cell squared.
+function cosineBasis(n) {
+  const basis = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) for (let x = 0; x < n; x++) basis[i * n + x] = Math.sqrt((i === 0 ? 1 : 2) / n) * Math.cos(Math.PI * i * (x + 0.5) / n);
+  return basis;
+}
+
 function thetaNear(column, z) { let sum = 0; for (let i = -4; i <= 4; i++) sum += thetaAt(column, z + 50 * i); return sum / 9; }
 // The profile's potential temperature at a height.
 function thetaAt(column, z) {

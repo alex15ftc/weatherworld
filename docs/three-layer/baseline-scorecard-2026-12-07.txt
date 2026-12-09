@@ -1,0 +1,85 @@
+Scorecard base: seeds 1,2,3,4,5,6,7,8, 80 days, 80 report days, 1535 tornadoes, 72136 storm samples, run 36.8 min
+measure                                                     value  half1  half2 target   tol  note
+--- activity
+Tornadoes a day (mean)                                       19.5   15.9   23.1   7.50  11.7  TARGETS doc
+EF2+ tornadoes a day (mean)                                  3.99   3.00   4.97   0.89  2.55  7.5 x 11.9% (US EF2+ share)
+Days with a tornado %                                        91.3   92.5   90.0   83.0  9.91  TARGETS (real May CONUS 81%)
+Days with 30+ tornadoes %                                    22.5   22.5   22.5   5.00  18.3  TARGETS
+Quiet days (no severe report) %                              0.00   0.00   0.00   <=10  2.50  TARGETS: under 10%
+Chaseable days (ground-fed supercell) %                      97.5   97.5   97.5  >=100  4.63  as many as possible
+Days with an EF2+ tornado %                                  51.3   42.5   60.0  track  23.0
+Days with 1 in hail %                                        96.3   92.5    100  track  7.44
+Days with 58 mph wind %                                      97.5   97.5   97.5  track  4.63
+--- ratings
+EF0 share of tornadoes %                                     33.5   37.1   31.0   52.0  12.6  US 2008-22
+EF1 share of tornadoes %                                     45.7   43.8   47.1   35.0  8.26  US 2008-22
+EF2 share of tornadoes %                                     15.5   15.3   15.7   9.00  4.57  US 2008-22
+EF3 share of tornadoes %                                     4.30   3.34   4.96   2.40  1.98  US 2008-22
+EF4+ share of tornadoes %                                    0.98   0.48   1.32   0.50  0.78  US 2008-22
+Tornado track median (mi)                                    5.59   4.97   5.59  track  0.99
+--- categories
+MDT+HIGH days %                                              30.0   27.5   32.5   25.0  15.1  TARGETS 20+5 (real central 22.2)
+  HIGH days % (info; judged in MDT+HIGH)                     7.50   7.50   7.50  track  7.07  target 5
+ENH days %                                                   36.3   30.0   42.5   40.0  16.0  TARGETS (real central 35.5)
+SLGT days %                                                  22.5   30.0   15.0   30.0  11.6  TARGETS
+Below SLGT days %                                            11.3   12.5   10.0   5.00  12.5  TARGETS (real central 15.1)
+Longest run of days below SLGT (mean of seeds)               0.75   1.00   0.50  track  1.04
+Days in a run of 2+ below SLGT %                             3.75   7.50   0.00  track  10.6
+--- groups
+tornado CIG1+ days %                                         48.8   40.0   57.5   20.0  22.3  TARGETS
+tornado CIG2+ days %                                         13.8   10.0   17.5   5.00  13.0  TARGETS
+tornado CIG3+ days %                                         5.00   2.50   7.50   1.50  5.35  TARGETS
+wind CIG1+ days %                                            11.3   5.00   17.5   30.0  9.91  TARGETS
+wind CIG2+ days %                                            1.25   0.00   2.50   10.0  3.54  TARGETS
+wind CIG3+ days %                                            0.00   0.00   0.00   3.00  2.00  TARGETS
+hail CIG1+ days %                                            12.5   10.0   15.0   35.0  8.86  TARGETS
+hail CIG2+ days %                                            5.00   5.00   5.00   10.0  5.35  TARGETS
+--- reports
+Wind reports a day, median                                    118    103    130   22.0  68.9  real busiest 500 mi window
+Wind reports a day, 90th                                      448    363    448   73.0   173  real busiest window
+Hail reports a day, median                                    119    104    149   22.0  68.3  real busiest window
+Hail reports a day, 90th                                      613    451    613   84.0   188  real busiest window
+Wind reports a day, mean                                      177    152    202  track   103
+Hail reports a day, mean                                      209    182    235  track  91.7
+Wind reports at 75+ mph %                                    5.20   3.47   6.50   11.4  2.70  real measured gusts
+Hail reports at 2 in+ %                                      16.3   14.8   17.4   14.1  5.19  SPC (brief: engine was 13.5)
+Hail reports at 3.5 in+ %                                    0.53   0.40   0.63   0.70  0.47  SPC
+--- storms
+Storms a day, median                                          120    113    122  track  31.1
+Peak active storms, median                                   39.0   39.0   39.0  track  10.3
+Storm life, median h (ended, intensity 0.22+)                3.92   3.83   3.92  track  0.42  long lives deliberate
+Storm life, 90th h                                           8.83   8.83   8.83  track  0.91
+Supercell life, median h                                     4.33   4.42   4.25  track  0.40  game: 4-9 h wanted
+Storm time as supercell %                                    51.1   45.0   57.7  track  12.2
+Storm time as line %                                         20.7   24.1   16.9  track  4.67
+Storm time as multicell %                                    17.0   18.4   15.4  track  3.00
+Storm time pulse/elevated %                                  11.3   12.5   10.1  track  8.93
+Storm time as supercell cluster %                            19.3   17.0   21.7  track  4.96
+Storm speed, median mph                                      45.1   39.5   46.9  track  4.35
+--- coldpool
+coldPoolStrength, median                                     0.27   0.26   0.28  track  0.03
+coldPoolStrength, 10th                                       0.05   0.05   0.05  track  0.02
+coldPoolStrength, 90th                                       0.50   0.48   0.51  track  0.05
+Cold pool deficit F, median                                  10.6   10.4   10.8  track  0.58  E2: keep median
+Cold pool deficit F, 10th                                    3.41   3.32   3.52  track  0.68
+Cold pool deficit F, 90th                                    13.7   13.5   13.8  track  0.50
+Deficit F in lines, median                                   11.4   11.0   11.9  track  0.67
+outflowContrastK at storms, mean                             0.74   0.73   0.75  track  0.10
+outflowContrastK at storms, 90th                             1.80   1.77   1.84  track  0.20
+Storm samples with outflowContrastK 1+ %                     28.6   27.9   29.3  track  3.55
+Map share with ground pool 1.5 K+ % (mean)                   18.4   18.9   17.9  track  4.85
+Strongest ground pool K a day, median                        7.54   7.37   7.89  track  0.74
+--- outflow
+Outflow boundaries per analysis (mean)                       2.03   2.05   2.01  track  0.74
+Outflow boundary km per analysis (mean)                       391    388    395  track   145
+Cooling at outflow boundaries K, median                      3.57   3.38   3.78  track  0.45  real 2-10 K
+Outflow boundary life, median h                              2.00   2.00   2.00  track  0.50
+Outflow boundaries lasting 6 h+ %                            11.6   11.7   11.6  track  3.00
+--- tornado source
+Tornadoes from line mesovortices %                           9.19   10.7   8.16   20.0  5.28  real ~1/5 (StormRotation note)
+Landspout tornadoes %                                        0.91   1.43   0.55   10.0  2.00  real ~1/10 boundary, ordinary storms
+Tornadoes starting within 40 mi of an outflow boundary %     30.5   28.5   31.9  track  7.77
+Tornadoes within 40 mi of any analysed line %                40.1   40.8   39.6  track  5.28
+Parent coldPoolStrength at tornado start, median             0.36   0.34   0.38  track  0.04
+Tornadoes 8 pm-7 am CDT %                                    43.7   44.9   42.9  track  10.5  brief: engine 37 vs real 27 (definition unclear)
+Tornadoes 3-9 pm CDT %                                       32.8   30.4   34.5  track  9.53  lock-in baseline 48%

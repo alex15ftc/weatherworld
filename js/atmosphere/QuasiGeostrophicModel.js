@@ -79,7 +79,15 @@ export const QG_DEFAULTS = Object.freeze({
   // supercells about 20-25). Now 22.4 and 35%, 250 mb at storms 63 -> 84 kt, storms 40 -> 42 mph. Owner accepted the
   // regressions it brings (stronger tornadoes: EF4+ 0.64 -> 1.49%, tornado CIG1/2/3+ days 37.5/8.8/2.5 -> 56/22.5/10%,
   // hail 2 in+ 16 -> 21%). The sliders can only add wind aloft with more 0-6 km shear; tools/admin previews others.)
-  jetMs: 10, jetShearMs: 14,
+  // (2026-12-09, jetMs 10 -> 8.5 and jetShearMs 14 -> 12.5: with the map's low-level winds at real values and the
+  // steering aimed at the best tornado setups, the warm sector's 500 mb jet on a median day was 75 kt and its deep shear
+  // 74 kt, outbreak values on ordinary days (real 50-70 and 45-60). Over the band (2 seeds x 20 days,
+  // tools/engine/outer-fingerprint.mjs): 500 mb wind 50 -> 46 kt (90th percentile 81 -> 77), 250 mb 72 -> 67, systems
+  // 1,260 -> 1,020 km a day, troughs as deep (-311 m) and closed 500 mb lows 50 -> 60% of the time. On the map, 3 seeds
+  // x 8 days: 500 mb jet 75 -> 68 kt, deep shear 74 -> 68, the day's deepest low 984 -> 988 hPa. Regression suite against
+  // the original engine: nothing regressed; storms 45 -> 39 mph (median). Cutting both by 3 m/s took significant-wind
+  // days 11 -> 1%, a regression, with storms at 38 mph.)
+  jetMs: 8.5, jetShearMs: 12.5,
   // How wide the jet is (km between the latitudes where it has half its strength at the core; 2026-11-17, for the
   // admin tool's previews (tools/admin)). null: the cosine across the whole domain (its half-strength width is a third of the
   // domain's north-south length, 1,707 km), the widest a single jet can be. Narrower, the shape is exp(k (cos - 1))
@@ -198,6 +206,11 @@ export class QuasiGeostrophicModel {
     for (const key of RETUNABLE) if (key in changes) this.params[key] = changes[key] === null ? null : Number(changes[key]);
     this.buildMeanState();
   }
+
+  // What a copy of the model needs to step on as this one would (the rest is worked out afresh each step), and the
+  // potential vorticity of its layers, grouped as perturbations move them together (one group a layer here).
+  get stateKeys() { return ['q1', 'q2', 'psi1', 'psi2', 'moisture', 'surfaceTheta', 'surfaceMoisture']; }
+  get perturbationGroups() { return [[this.q1], [this.q2]]; }
 
   // Distance north of the southern edge (m) of row j.
   y(j) { return (j + 0.5) * this.d; }

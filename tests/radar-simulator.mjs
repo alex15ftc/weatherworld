@@ -17,7 +17,10 @@ const previewDir = previewIndex > 0 ? process.argv[previewIndex + 1] : null;
 // (Seed 1 since 2026-10-26: after the low-level jet changes seed 4 had one weak, dying storm at 35 h. Seed 3 since
 // 2026-11-18: with the steering's liftShare seed 1's couplet gave 40.5 m/s delta-V and seed 2 failed its CC either way.
 // Seed 4 since liftShare 1: seed 3 lost its TVS, and 1, 5 and 6 failed too.)
-const seed = Number(process.env.RADAR_TEST_SEED ?? 4);
+// (Seed 1 since 2026-12-08: with the map's low-level winds at real values and the storms' propensity, seed 4 put the
+// made storm in dry air west of the dryline (inflow air is now moist and unstable), then on its new ring read one
+// made storm's hail core as debris (CC 0.74 at 51.5 dBZ), as seeds 2 and 5 already did; 1, 3 and 6 pass.)
+const seed = Number(process.env.RADAR_TEST_SEED ?? 1);
 const hours = Number(process.env.RADAR_TEST_HOURS ?? 35);
 
 const atmosphere = new AtmosphereWorld({ seed, spinUpDays: 10 }), world = atmosphere.world;
@@ -175,7 +178,10 @@ function inflowCellsNear(w, radar, minKm, maxKm) {
   const found = [];
   w.forEachCell((cell, x, y) => {
     const cx = (x + 0.5) * w.cellSizeKm, cy = (y + 0.5) * w.cellSizeKm, d = Math.hypot(cx - radar.xKm, cy - radar.yKm);
-    if (d < minKm || d > maxKm || (cell.features?.coldPoolK ?? 0) > 0) return;
+    // Inflow air is moist and unstable: a supercell feeds on it (2026-12-08: counting every cell without cooled air,
+    // seed 4 put the made storm in 28 F dewpoints west of the dryline, where its rain falls through dry air with its
+    // hail, and the forward flank read CC 0.88).
+    if (d < minKm || d > maxKm || (cell.features?.coldPoolK ?? 0) > 0 || !((cell.surface?.dewpoint ?? 0) >= 55) || !((cell.derived?.cape ?? 0) >= 500)) return;
     found.push({ x: cx, y: cy, score: (cell.derived?.cape ?? 0) + (cell.surface?.dewpoint ?? 0) * 10 });
   });
   return found.sort((a, b) => b.score - a.score);

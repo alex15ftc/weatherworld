@@ -100,7 +100,37 @@ export const STEERING_DEFAULTS = Object.freeze({
   // MDT+HIGH 22.5 to 28.8% (target 25), below Slight 6.25 to 5%, tornado CIG3+ days 2.5 to 5%; with 1, EF4+ share
   // (0.64 to 1.37%) and tornado CIG3+ days (8.75%) regressed. 1 since 2026-11-18 (the owner accepted those regressions):
   // all of the support comes with the lift; MDT+HIGH-heavy days with more violent tornadoes.
-  liftShare: 1, liftRangeKh: [0, 0.2], liftHours: 6
+  liftShare: 1, liftRangeKh: [0, 0.2], liftHours: 6,
+  // Veering (2026-12-08): the share of a warm-sector place's support that rests on the wind turning clockwise from the
+  // outer model's lower layer to mid levels there (its direction 750 to 500 mb, the area's mean winds), rising smoothly
+  // from none at veerRangeDeg[0] to all of it at [1]. Real outbreaks sit downstream of the trough axis, under
+  // south-westerly flow aloft over southerly flow below (a 30-60 degree turn; storms moving north-east across the
+  // low-level flow); straight under the trough's southerly flow both layers blow from the south, the storms run north
+  // with their inflow and the hodograph lies along the storm motion. 0: off. A place with no turning keeps 1 - veerShare
+  // of its support, so the turning weighs against the lift and the moisture rather than overruling them.
+  // (Off, 2026-12-08: the warm sector's wind already turns ~31 degrees 850 to 500 mb (from 192 to 228 at 21Z and 00Z,
+  // 3 seeds x 6 days, with the map's low-level winds at real values); veerShare 1 made it 41 and 0.5 36. Regression
+  // suite, 8 seeds x 10 days against the original: with 1, days below Slight 11.3 to 20% and in runs of 2+ below
+  // Slight 3.75 to 12.5%, days with a tornado 91 to 76%; with 0.5, below Slight 17.5%, tornado CIG3+ days regressed.
+  // The days it chose were the quieter, weaker-lift ones.)
+  veerShare: 0, veerRangeDeg: [0, 45],
+  // What a warm-sector day aims for (2026-12-09): 'tornado', the best place for tornadoes as the outer model holds it, or
+  // 'classic', the support above (wind aloft x southerly flow x moisture x lift).
+  // 'tornado' scores each outer-model cell under the map and takes the map's mean (an STP made of what the large-scale
+  // model has): the instability, rising smoothly from none at tornadoInstabK[0] to all of it at [1] (K: the ground-level
+  // air's warmth plus 2.5 K for each g/kg of moisture (L/cp), about their means, less the 250-750 mb layer's warmth
+  // about its own; warm, moist air under cold air aloft), with tornadoShares of it resting on the large-scale ascent
+  // (liftRangeKh), on the low-level southerly flow (tornadoSouthKt) and on the deep shear (the lower to upper layer's
+  // wind difference, tornadoShearKt). Over 8 seeds x 10 days with the classic steering (21Z and 00Z, the outer model's
+  // cells under the map against each 12Z-12Z day's tornadoes, rank correlation): instability 0.49 with tornadoes, lift
+  // 0.39, moisture alone 0.41, southerly flow 0.06, deep shear 0.09, wind aloft 0.05, 750-500 mb veering -0.42 (every
+  // day already had strong shear and southerly flow; what set the busy days apart was the air's instability and the
+  // lift); the classic support 0.36 and this score 0.52 with tornadoes and EF2+ alike (0.63 and 0.49 on seeds 1-4 and
+  // 5-8, against 0.54 and 0.33). The regional layer's own warm-sector STP (the map's, not the outer model's) 0.71.
+  // (The southerly flow's share is kept, though it did not tell the days apart: the storms' inflow is the low-level jet
+  // the regional layer builds over it.)
+  supportKind: 'tornado', tornadoInstabK: [0, 8], tornadoSouthKt: [0, 30], tornadoShearKt: [25, 50],
+  tornadoShares: Object.freeze({ lift: 0.5, south: 0.3, shear: 0.3 })
 });
 
 const KT = 1.943844;
@@ -151,8 +181,8 @@ export class RegionSteering {
   // at each. Returns the copy.
   runAhead(hoursList, visit) {
     const regional = this.regional, live = regional.model;
-    const copy = this.scratch ??= new QuasiGeostrophicModel(live.params);
-    for (const key of ['q1', 'q2', 'psi1', 'psi2', 'moisture', 'surfaceTheta', 'surfaceMoisture']) if (live[key]) copy[key].set(live[key]);
+    const copy = this.scratch ??= new live.constructor(live.params);
+    for (const key of live.stateKeys) if (live[key]) copy[key].set(live[key]);
     copy.time = live.time; copy.history = live.history;   // the model replaces these arrays, never writes into them
     copy.fastTransforms = live.fastTransforms;
     let advanced = 0;
@@ -175,9 +205,11 @@ export class RegionSteering {
     const regional = this.regional, p = this.params, { nx, d } = model;
     const span = Math.max(1, Math.round(regional.nx * regional.dx / d)), j0 = Math.floor((regional.origin.y + northM) / d);
     const mid = new Float64Array(nx), south = new Float64Array(nx), wet = new Float64Array(nx), warm = new Float64Array(nx), lift = new Float64Array(nx);
+    const lowU = new Float64Array(nx), midU = new Float64Array(nx), midV = new Float64Array(nx);
     // The mean moisture and warmth fall northward: a slide north is a move into drier, cooler air.
     const meanWet = -(model.params.surfaceMoistureGradientGkgPer1000Km ?? 0) * northM / 1e6;
     const meanWarm = -(model.params.surfaceGradientKPer1000Km ?? 0) * northM / 1e6;
+    if (p.supportKind === 'tornado') return this.tornadoSupportByColumn(model, northM, span, j0, meanWet, meanWarm);
     const ramp = (v, range) => clamp((v - range[0]) / (range[1] - range[0]), 0, 1);
     for (let i = 0; i < nx; i++) {
       for (let dj = 0; dj < span; dj++) {
@@ -185,12 +217,13 @@ export class RegionSteering {
         mid[i] += Math.hypot(f.midWind.u, f.midWind.v) * KT / span; south[i] += f.lowerWind.v * KT / span;
         wet[i] += ((f.surfaceMoistureGkg ?? 0) + meanWet) / span; warm[i] += ((f.surfaceThetaK ?? 0) + meanWarm) / span;
         lift[i] += (f.ascentCoolingKh ?? 0) / span;
+        lowU[i] += f.lowerWind.u / span; midU[i] += f.midWind.u / span; midV[i] += f.midWind.v / span;
       }
     }
-    const support = new Float64Array(nx), liftShare = clamp(p.liftShare ?? 0, 0, 1);
+    const support = new Float64Array(nx), liftShare = clamp(p.liftShare ?? 0, 0, 1), veerShare = clamp(p.veerShare ?? 0, 0, 1);
     for (let i = 0; i < nx; i++) {
-      let m = 0, s = 0, q = 0, t = 0, a = 0;
-      for (let di = 0; di < span; di++) { m += mid[(i + di) % nx] / span; s += south[(i + di) % nx] / span; q += wet[(i + di) % nx] / span; t += warm[(i + di) % nx] / span; a += lift[(i + di) % nx] / span; }
+      let m = 0, s = 0, q = 0, t = 0, a = 0, lu = 0, mu = 0, mv = 0;
+      for (let di = 0; di < span; di++) { const c = (i + di) % nx; m += mid[c] / span; s += south[c] / span; q += wet[c] / span; t += warm[c] / span; a += lift[c] / span; lu += lowU[c] / span; mu += midU[c] / span; mv += midV[c] / span; }
       support[i] = Math.min(m, p.windCapKt) / p.windCapKt * clamp(s, -p.southerlyCapKt, p.southerlyCapKt) / p.southerlyCapKt;
       if (support[i] > 0) {
         // With moistRangeGkg, the air's moisture about its mean rises smoothly from none at the range's low end to all
@@ -199,8 +232,31 @@ export class RegionSteering {
         if (p.warmRangeK) support[i] *= ramp(t, p.warmRangeK);
         // With liftShare, that share of the support comes only with the large-scale ascent (see liftShare).
         if (liftShare > 0) support[i] *= 1 - liftShare + liftShare * ramp(a, p.liftRangeKh);
+        // With veerShare, that share of the support comes only with the wind turning clockwise from the lower layer to
+        // mid levels (see veerShare).
+        if (veerShare > 0) {
+          const lowV = s / KT, turn = Math.atan2(-(lu * mv - lowV * mu), lu * mu + lowV * mv) * 180 / Math.PI;
+          support[i] *= 1 - veerShare + veerShare * ramp(turn, p.veerRangeDeg);
+        }
       }
     }
+    return support;
+  }
+
+  // The 'tornado' support (see supportKind): each outer-model cell's score, averaged over a map-wide span of columns
+  // and rows. (A slide north takes the map into drier, cooler air at the ground, meanWet and meanWarm; the mid-level
+  // air's mean cools northward too, about as much, and is left out.)
+  tornadoSupportByColumn(model, northM, span, j0, meanWet, meanWarm) {
+    const p = this.params, { nx } = model, f0 = model.params.f0, share = p.tornadoShares, column = new Float64Array(nx), support = new Float64Array(nx);
+    const ramp = (v, range) => clamp((v - range[0]) / (range[1] - range[0]), 0, 1), part = (w, v) => 1 - w + w * v;
+    for (let i = 0; i < nx; i++) for (let dj = 0; dj < span; dj++) {
+      const f = model.fieldsAt(i, j0 + dj), k = model.index(i, j0 + dj);
+      const instability = 2.5 * ((f.surfaceMoistureGkg ?? 0) + meanWet) + (f.surfaceThetaK ?? 0) + meanWarm - f0 * (model.psi1[k] - model.psi2[k]) / (287 * Math.log(3));
+      const shear = Math.hypot(f.upperWind.u - f.lowerWind.u, f.upperWind.v - f.lowerWind.v) * KT;
+      column[i] += ramp(instability, p.tornadoInstabK) * part(share.lift, ramp(f.ascentCoolingKh ?? 0, p.liftRangeKh))
+        * part(share.south, ramp(f.lowerWind.v * KT, p.tornadoSouthKt)) * part(share.shear, ramp(shear, p.tornadoShearKt)) / span;
+    }
+    for (let i = 0; i < nx; i++) for (let di = 0; di < span; di++) support[i] += column[(i + di) % nx] / span;
     return support;
   }
 

@@ -6,6 +6,7 @@
 // day it is supposed to be, and nothing is drawn around a front for storms to find.
 import { QuasiGeostrophicModel } from '../atmosphere/QuasiGeostrophicModel.js';
 import { spunUpModel } from '../atmosphere/spinUpCache.node.js';
+import { createLargeScaleModel } from '../atmosphere/largeScaleModel.js';
 import { RegionalAtmosphere } from '../atmosphere/RegionalAtmosphere.js';
 import { analyseBoundaries } from '../atmosphere/BoundaryAnalysis.js';
 import { updateCellDiagnostics } from '../sounding.js';
@@ -61,7 +62,8 @@ export class AtmosphereWorld {
   // qg: settings for the large-scale model (QuasiGeostrophicModel), over its defaults (a test of them).
   // prepare: false leaves the fields the storm engine reads unworked (restore: the restored world
   // replaces this one, and brings its own).
-  constructor({ seed = 1, spinUpDays = 45, model = null, qg = {}, regional = {}, storms = true, steering = {}, plan = true, warmUpHours = 24, prepare = true } = {}) {
+  // stormPropensity: the storms' gain on the shear and helicity they take up (environmentSampling STORM_PROPENSITY; a test of it).
+  constructor({ seed = 1, spinUpDays = 45, model = null, qg = {}, regional = {}, storms = true, steering = {}, plan = true, warmUpHours = 24, prepare = true, stormPropensity = null } = {}) {
     this.seed = seed;
     // (A spin-up already run for this seed is read back from disk: spinUpCache.node.js.)
     this.model = model ?? spunUpModel({ ...qg, seed }, spinUpDays * 86400);
@@ -75,6 +77,7 @@ export class AtmosphereWorld {
     this.regional = new RegionalAtmosphere(this.model, { ...regional, groundReliefM, diagnostics: false, ...(warmUp ? { startHourUtc: 12 - warmUp } : {}) });
     const world = this.world = this.regional.world, n = world.width * world.height;
     world.evolution = { config: { seed } };
+    if (Number.isFinite(stormPropensity)) world.stormPropensity = stormPropensity;
     world.runtime = { profile: { name: 'atmosphere-world', stormSubstepsPerHour: 12, verification: false } };
     // What storms have done to the air aloft and to the inflow layer (C), fading with time.
     // (Their rain-cooled air at the ground is in the regional layer: its cold pools.)
@@ -114,7 +117,7 @@ export class AtmosphereWorld {
     const arraysOf = object => Object.fromEntries(Object.entries(object).filter(([, value]) => value instanceof Float64Array || value instanceof Float32Array));
     return {
       version: STATE_VERSION, seed: this.seed,
-      model: { params: model.params, time: model.time, history: model.history, q1: model.q1, q2: model.q2, psi1: model.psi1, psi2: model.psi2, moisture: model.moisture, ascentCooling: model.ascentCooling, surfaceTheta: model.surfaceTheta, surfaceMoisture: model.surfaceMoisture },
+      model: { params: model.params, time: model.time, history: model.history, ascentCooling: model.ascentCooling, ...Object.fromEntries(model.stateKeys.map(key => [key, model[key]])) },
       regional: { params: regional.params, hourUtc: regional.hourUtc, sunsetHour: regional.sunsetHour, midReference: regional.midReference, gulfSupply: regional.gulfSupply, originX: regional.origin.x, originY: regional.origin.y, homeY: regional.homeY, slideMs: regional.slideMs, slideNorthMs: regional.slideNorthMs, geography: { offset: regional.geographyOffset, target: regional.geographyTarget, rate: regional.geographyRate }, arrays: arraysOf(regional) },
       steering: this.steering?.saveState() ?? null,
       // (The last step's 850 mb potential temperature: the next step's warm-air lift is worked out
@@ -129,8 +132,8 @@ export class AtmosphereWorld {
   // The world a saved state describes, or null when the state is from an older layout.
   static restore(state) {
     if (state?.version !== STATE_VERSION) return null;
-    const model = new QuasiGeostrophicModel(state.model.params);
-    for (const key of ['q1', 'q2', 'psi1', 'psi2', 'moisture', 'ascentCooling', 'surfaceTheta', 'surfaceMoisture']) if (state.model[key]) model[key].set(state.model[key]);
+    const model = createLargeScaleModel(state.model.params);
+    for (const key of [...model.stateKeys, 'ascentCooling']) if (state.model[key]) model[key].set(state.model[key]);
     model.time = state.model.time; model.history = state.model.history;
     const restored = new AtmosphereWorld({ seed: state.seed, model, regional: state.regional.params, storms: false, steering: state.steering ? state.steering.params : false, plan: false, prepare: false });
     const regional = restored.regional;

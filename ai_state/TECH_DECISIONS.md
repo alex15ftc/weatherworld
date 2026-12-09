@@ -16,6 +16,22 @@
 
 ## Decisions
 
+### 2026-12-09 — Real-valued environments, storms that over-perform them, steering at tornado setups
+
+- Status: active
+- Decision: the environment stays near real values and the game's aggressiveness comes from the storms. The map's own
+  low-level pressure patterns hold balanced wind only at scales past 250 km (`RegionalAtmosphere` `balanceRadiusKm`);
+  the large-scale jet is 1.5 m/s weaker in strength and shear (`jetMs` 8.5, `jetShearMs` 12.5); storms take up the
+  low-level rotation ingredients (0-1/0-3 km helicity, 0-1 km shear, STP, VTP) raised by up to 2x in modest air and
+  less in strong air (`environmentSampling` `STORM_PROPENSITY`); the steering aims at the outer model's best tornado
+  setup, an STP-like score led by instability and lift (`RegionSteering` `supportKind: 'tornado'`). The Day 1 outlook
+  keeps reading the real environment (owner's choice).
+- Rationale: owner, 2026-12-08/09: meteorological realism of the setups (jets, helicity, lows) with the original
+  engine's activity. Warm-sector median day 850 mb jet, 0-1 km helicity, 500 mb jet, deep shear 59/527/78/80 to
+  46/316/68/68; regression suite against the original: no regressions (docs in the code comments).
+- Follow-up: steering by the map's own layer (nudge or look-ahead), owner to choose; 500 mb flow on severe days is SSW
+  (~215 deg) where real is SW-WSW.
+
 ### 2026-11-29 — The website and the game's weather screen share the "Storm Glass" look; fields are asked as questions
 
 - Status: `active` (supersedes the look in [2026-11-12 — The engine's pages are one website with shared parts and a light, plain look])

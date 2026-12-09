@@ -46,14 +46,15 @@ export function perturbUpstream(model, seed, mapCentreM, share = UPSTREAM.share)
     const west = ((((mapCentreM - (i + 0.5) * model.d) % length) + length) % length) / 1000;   // km upstream of the map
     return ramp(west, UPSTREAM.knownKm, UPSTREAM.fullKm) * (1 - ramp(west, UPSTREAM.fadeFromKm, UPSTREAM.fadeToKm));
   });
-  for (const q of [model.q1, model.q2]) {
+  for (const group of model.perturbationGroups) {
+    const q = group[0];
     const wave = new Float64Array(n);
     for (let kx = UPSTREAM.wavesAround[0]; kx <= UPSTREAM.wavesAround[1]; kx++) for (let ky = 0; ky <= UPSTREAM.wavesAcross; ky++) {
       const amplitude = random() - 0.5, phaseX = 2 * Math.PI * random(), phaseY = 2 * Math.PI * random();
       for (let j = 0; j < ny; j++) { const across = Math.cos(2 * Math.PI * ky * j / ny + phaseY); for (let i = 0; i < nx; i++) wave[j * nx + i] += amplitude * across * Math.cos(2 * Math.PI * kx * i / nx + phaseX); }
     }
     const scale = share * rms(q) / (rms(wave) || 1);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) q[j * nx + i] += scale * envelope[i] * wave[j * nx + i];
+    for (const layer of group) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) layer[j * nx + i] += scale * envelope[i] * wave[j * nx + i];
   }
   model.invert();
   return model;
@@ -123,7 +124,7 @@ export const FLOW = Object.freeze({ leadHours: 36, windowKm: 1200, draws: 2, ref
 export function flowDisagreement(model, mapCentre, p = FLOW, seed = 'flow') {
   const twin = () => {
     const copy = new model.constructor(model.params);
-    for (const key of ['q1', 'q2', 'psi1', 'psi2', 'moisture', 'surfaceTheta', 'surfaceMoisture']) copy[key].set(model[key]);
+    for (const key of model.stateKeys) copy[key].set(model[key]);
     copy.time = model.time; copy.fastTransforms = true; copy.invert();
     return copy;
   };
