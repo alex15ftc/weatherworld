@@ -18,7 +18,8 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
 
 ## True Now
 
-- Engine realism batch (2026-12-09, owner's request; on main, engine deployed from it, a new world): the cap's lid
+- Engine realism batch (2026-12-09, owner's request; on main b173acb, engine deployed from it 2026-12-09 18:45Z; the
+  live world carried over at hour 5502 (WEATHER_KEEP_WORLD) and took up the new jet settings as it resumed): the cap's lid
   comes in along the south edge by back-trajectory (it entered only on the western fifth); the map's small low-level
   pressure patterns no longer add 30-65 kt balanced wind; storms over-perform their environment (storm propensity 2);
   the steering aims at the best tornado setup; the large-scale jet is 1.5 m/s weaker (TECH_DECISIONS 2026-12-09).
