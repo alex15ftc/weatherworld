@@ -31,6 +31,14 @@ export const BOUNDARY_DEFAULTS = Object.freeze({
   // wind shift long after its contrast has fallen below a front's (2026-10-16: with the front's 5,
   // outflow boundaries lasted 1.5 hours, a twentieth of them 6 hours or more).
   outflowGradient: 2.5,
+  // Outflow boundaries are drawn from the storm-cooled air itself (2026-12-10): along the crest of its deficit's
+  // gradient (at least outflowEdgeGradient K per 100 km) with outflowEdgeLeastK or more of cooling on its cold side and
+  // at most outflowEdgeWarmShare of that on its warm side: the pool's own sharp edge, for as long as it has one. (Until
+  // then they were temperature crests beside cooled air: of 172 that went, 59% went while their pool was still 1 K or
+  // colder and 23% were taken into a neighbour under a new id, as the aging crest broke into pieces under 120 km; drawn
+  // a median 1-2 hours while the map held cooled air in 59-93 of every 96 hours.) Temperature crests at a pool's edge
+  // are still told from fronts (outflowShare) and left undrawn.
+  outflowEdgeGradient: 2, outflowEdgeLeastK: 1, outflowEdgeWarmShare: 0.5,
   // Cold air advancing or retreating slower than this (m/s) makes the front stationary.
   stationarySpeedMs: 2,
   // Continuity, as analysts keep it from one map to the next (2026-10-16): where the last analysis
@@ -330,6 +338,8 @@ export function analyseBoundaries(world, options = {}) {
         const mean = key => part.reduce((sum, q) => sum + q[key], 0) / part.length;
         // A front is drawn only where it shows at the ground along at least groundShows.share of it.
         if (kind[i] !== 'outflow' && mean('shows') < p.groundShows.share) { i = j; continue; }
+        // (The edge of storm-cooled air is drawn from the pool itself; see Outflow boundaries.)
+        if (kind[i] === 'outflow') { i = j; continue; }
         const stillDryline = was?.family === 'dryline' && kind[i] !== 'outflow' && mean('moistContrast') >= p.drylineGradient * p.keepShare && mean('motion') <= p.stationarySpeedMs;
         boundaries.push({ type: stillDryline ? 'dryline' : kind[i], points: part });
         // Only a line drawn as a front (or a dryline followed as one) keeps a dryline off it; an outflow
@@ -338,6 +348,28 @@ export function analyseBoundaries(world, options = {}) {
         if (kind[i] !== 'outflow') for (const q of part) frontLineCells[Math.round(q.y) * width + Math.round(q.x)] = 1;
       }
       i = j;
+    }
+  }
+
+  // --- Outflow boundaries: the sharp edge of storm-cooled air (see outflowEdgeGradient). A line the last analysis had
+  // is followed down to keepShare of the length a new one needs.
+  {
+    const pool = smooth(raw.coldPool, width, height, 1), poolGrad = gradient(pool, width, height, cellKm), edgeCells = crestCells(poolGrad, width, height, p.outflowEdgeGradient, edge);
+    for (let k = 0; k < n; k++) {
+      if (!edgeCells[k]) continue;
+      const x = k % width, y = (k - x) / width, g = poolGrad.size[k], nx = -poolGrad.gx[k] / g, ny = -poolGrad.gy[k] / g;   // (nx, ny) points out of the pool
+      const cold = bilinear(pool, width, height, x - nx * 1.5, y - ny * 1.5), warm = bilinear(pool, width, height, x + nx * 1.5, y + ny * 1.5);
+      if (!(cold >= p.outflowEdgeLeastK) || warm > p.outflowEdgeWarmShare * cold) edgeCells[k] = 0;
+    }
+    const kept = Math.max(3, Math.ceil(p.keepShare * outflowCells));
+    for (const line of linkLines(edgeCells, width, height, kept)) {
+      const points = smoothLine(line.map(k => {
+        const x = k % width, y = (k - x) / width, g = poolGrad.size[k], nx = -poolGrad.gx[k] / g, ny = -poolGrad.gy[k] / g, coldX = x - nx * p.coldSideReachCells, coldY = y - ny * p.coldSideReachCells;
+        return { x, y, nx, ny, contrast: g, moistContrast: 0, advance: bilinear(u, width, height, coldX, coldY) * nx + bilinear(v, width, height, coldX, coldY) * ny };
+      }));
+      if (line.length < outflowCells && !previous.some(b => b.family === 'outflow' && overlap(points, b) >= 0.5)) continue;
+      points.forEach(q => { q.motion = q.advance; });
+      boundaries.push({ type: 'outflow', points });
     }
   }
 

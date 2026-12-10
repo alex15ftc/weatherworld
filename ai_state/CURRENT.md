@@ -49,8 +49,14 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   at a pressure minimum; rejected warm candidates had no shift and lay on a ridge). Cause: the large-scale model's warm
   air does not wrap round its ground low (its warm-cold boundary lay ~1,300 km north of the low on seed 2). Steering
   now favours the large-scale ground low (`tornadoShares.low` 1): L on the map 56 -> 85 of 288 hours; regression: no
-  regressions, tornadoes 19.6. Next: outflow pools too shallow (median 4.7 F drop, 8 kt push, 0.4 hPa rise, 2 h life);
-  dryline's day-night motion weak (east ~6 km/h by day, no evening retreat).
+  regressions, tornadoes 19.6.
+  2026-12-10 evening: outflow boundaries are drawn from the storm-cooled air's own sharp edge (`BoundaryAnalysis.js`
+  outflowEdgeGradient; temperature crests at a pool's edge are still told from fronts and left undrawn). Lines 250 km+
+  live a median 4 h (was 1.5; big pools ~3.5 h); regression: storms unchanged (they don't read lines), outflow lines
+  2.0 -> 4.6 a map, life 2 -> 3 h, 6 h+ 12 -> 22%, tornadoes within 40 mi of one 27 -> 59%. Short edge pieces still
+  flicker (merge into longer lines); one line per pool would fix it. Dryline motion re-measured 9 am -> 7 pm: 100-260 km
+  east on days with a clear line, 40-70 km back west at night (the earlier hourly measure was cell-quantised);
+  moist-side heating 110 -> 200 W/m2 made no consistent difference, not adopted. Next: none agreed.
 - High Risk hub, Sandbox and Lab (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it; the owner
   publishes the places and must turn HTTP requests on in each): the experience
   (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start
