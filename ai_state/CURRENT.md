@@ -45,6 +45,12 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   and dropped: frontal-wave lows deepening with the ground wind's spin (linear: long troughs still; squared: ran away to
   -80 hPa). Next (owner agreed): open-wave L where fronts meet and pressure is lowest along them; a gentler warm-front
   check; fronts joined at a low only where they meet.
+  2026-12-10 later: open-wave L and a gentler warm-front check dropped (fronts met within 80 km in 11 of 288 hours, never
+  at a pressure minimum; rejected warm candidates had no shift and lay on a ridge). Cause: the large-scale model's warm
+  air does not wrap round its ground low (its warm-cold boundary lay ~1,300 km north of the low on seed 2). Steering
+  now favours the large-scale ground low (`tornadoShares.low` 1): L on the map 56 -> 85 of 288 hours; regression: no
+  regressions, tornadoes 19.6. Next: outflow pools too shallow (median 4.7 F drop, 8 kt push, 0.4 hPa rise, 2 h life);
+  dryline's day-night motion weak (east ~6 km/h by day, no evening retreat).
 - High Risk hub, Sandbox and Lab (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it; the owner
   publishes the places and must turn HTTP requests on in each): the experience
   (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start

@@ -130,7 +130,13 @@ export const STEERING_DEFAULTS = Object.freeze({
   // (The southerly flow's share is kept, though it did not tell the days apart: the storms' inflow is the low-level jet
   // the regional layer builds over it.)
   supportKind: 'tornado', tornadoInstabK: [0, 8], tornadoSouthKt: [0, 30], tornadoShearKt: [25, 50],
-  tornadoShares: Object.freeze({ lift: 0.5, south: 0.3, shear: 0.3 })
+  tornadoShares: Object.freeze({ lift: 0.5, south: 0.3, shear: 0.3, low: 1 }),
+  // (low: the share resting on the outer model's ground pressure there, falling below its mean by tornadoLowHpa[0] to
+  // [1]: the map is drawn toward the low itself, where its fronts meet (the warm sector's corner by the low, a prime
+  // tornado place in reality) rather than the warm sector's broad middle. 0 before 2026-12-10; then, 3 seeds x 4 days,
+  // hours with a marked L on the map 56 -> 85 of 288, with a front within 150 km of it 23 -> 34; regression suite
+  // against the original: no regressions, tornadoes a day 19.6 (19.5), MDT+HIGH 21% (30), below Slight 10% (11.3).)
+  tornadoLowHpa: [0, 12]
 });
 
 const KT = 1.943844;
@@ -253,8 +259,10 @@ export class RegionSteering {
       const f = model.fieldsAt(i, j0 + dj), k = model.index(i, j0 + dj);
       const instability = 2.5 * ((f.surfaceMoistureGkg ?? 0) + meanWet) + (f.surfaceThetaK ?? 0) + meanWarm - f0 * (model.psi1[k] - model.psi2[k]) / (287 * Math.log(3));
       const shear = Math.hypot(f.upperWind.u - f.lowerWind.u, f.upperWind.v - f.lowerWind.v) * KT;
+      const groundHpa = 1.2 * f0 * (model.psi2[k] - 0.5 * (model.psi1[k] - model.psi2[k])) / 100;
       column[i] += ramp(instability, p.tornadoInstabK) * part(share.lift, ramp(f.ascentCoolingKh ?? 0, p.liftRangeKh))
-        * part(share.south, ramp(f.lowerWind.v * KT, p.tornadoSouthKt)) * part(share.shear, ramp(shear, p.tornadoShearKt)) / span;
+        * part(share.south, ramp(f.lowerWind.v * KT, p.tornadoSouthKt)) * part(share.shear, ramp(shear, p.tornadoShearKt))
+        * part(share.low ?? 0, ramp(-groundHpa, p.tornadoLowHpa ?? [0, 12])) / span;
     }
     for (let i = 0; i < nx; i++) for (let di = 0; di < span; di++) support[i] += column[(i + di) % nx] / span;
     return support;
