@@ -30,6 +30,12 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   radar-simulator (inflow air must be moist and unstable; seed 1). Also on main, off by default: the three-layer
   large-scale model (`ThreeLayerModel.js`, `docs/THREE-LAYER-DESIGN.md`) and tools `tools/regression/
   synoptic-outcomes.mjs`, `warm-sector.mjs`, `tools/engine/outer-fingerprint.mjs`.
+  2026-12-10 fix: only the heating's pressure goes through `balanceRadiusKm`; fronts', cold domes' and frontal waves'
+  balanced winds are kept whole (along-front wind is balanced however narrow the front). With all of them damped, the
+  wind's change along drawn fronts had fallen from a median 5.4-7.3 kt to 3.4-4.6 (10 kt+ shifts 13-32% to 0-3%); now
+  5.2-7.9 (5-10%). Regression suite against the original: no regressions; tornadoes 20.8 a day, MDT+HIGH 40%, below
+  Slight 10%. radar-simulator on seed 3. Open: the front drawing (BoundaryAnalysis) draws weak edges with no wind shift
+  or pressure trough as fronts and types them from noisy motion (owner asked for that next).
 - High Risk hub, Sandbox and Lab (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it; the owner
   publishes the places and must turn HTTP requests on in each): the experience
   (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start

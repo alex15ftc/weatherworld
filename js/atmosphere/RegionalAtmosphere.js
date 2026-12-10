@@ -732,13 +732,18 @@ export class RegionalAtmosphere {
     pressure = smooth(pressure, p.thermalSmoothingCells);
     airMass = smooth(airMass, p.airMassPressureSmoothingCells);
     deep = smooth(deep, p.thermalSmoothingCells);
-    const cyclone = smooth(this.cyclone, p.cycloneSmoothingCells), deepHeld = this.balancedShare(deep);
+    const cyclone = smooth(this.cyclone, p.cycloneSmoothingCells);
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
       const k = y * nx + x, e = Math.min(nx - 1, x + 1), w = Math.max(0, x - 1), north = Math.max(0, y - 1), south = Math.min(ny - 1, y + 1);
-      this.domeU[k] = -(deepHeld[north * nx + x] - deepHeld[south * nx + x]) / ((south - north) * dx) / (RHO_AIR * f0); this.domeV[k] = (deepHeld[y * nx + e] - deepHeld[y * nx + w]) / ((e - w) * dx) / (RHO_AIR * f0);
+      this.domeU[k] = -(deep[north * nx + x] - deep[south * nx + x]) / ((south - north) * dx) / (RHO_AIR * f0); this.domeV[k] = (deep[y * nx + e] - deep[y * nx + w]) / ((e - w) * dx) / (RHO_AIR * f0);
     }
-    for (let k = 0; k < n; k++) pressure[k] += airMass[k] + deep[k] + cyclone[k];
-    const held = this.balancedShare(pressure);
+    // Only the heating's pressure is taken through balancedShare (a heat low is a round patch, held by its own
+    // circulation below the deformation radius). A front's, a cold dome's and a frontal wave's are long along their
+    // length: across them the wind along the line stays balanced however narrow they are (semi-geostrophy; Hoskins &
+    // Bretherton 1972). (2026-12-09: with them through it too, 3 seeds x 4 days, the wind's change along drawn fronts
+    // fell from a median 5.4-7.3 kt to 3.4-4.6, and fronts with a 10 kt+ shift from 13-32% to 0-3%.)
+    const held = Float64Array.from(this.balancedShare(pressure));
+    for (let k = 0; k < n; k++) { const long = airMass[k] + deep[k] + cyclone[k]; pressure[k] += long; held[k] += long; }
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
       const k = y * nx + x, e = Math.min(nx - 1, x + 1), w = Math.max(0, x - 1), north = Math.max(0, y - 1), south = Math.min(ny - 1, y + 1);
       const eastward = (held[y * nx + e] - held[y * nx + w]) / ((e - w) * dx), northward = (held[north * nx + x] - held[south * nx + x]) / ((south - north) * dx);
