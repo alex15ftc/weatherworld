@@ -36,6 +36,15 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   5.2-7.9 (5-10%). Regression suite against the original: no regressions; tornadoes 20.8 a day, MDT+HIGH 40%, below
   Slight 10%. radar-simulator on seed 3. Open: the front drawing (BoundaryAnalysis) draws weak edges with no wind shift
   or pressure trough as fronts and types them from noisy motion (owner asked for that next).
+  2026-12-10 fronts batch: cold air weighs over a deeper layer the colder it is (`coldAirDepthPerK` 400 m/K to 3 km;
+  a wedge: troughs, kinked isobars and wind shifts at fronts); the large-scale ground pressure takes only the layer's
+  departure from its latitude's mean (a false 12 hPa southward slope had been counted twice); fronts are drawn only with
+  a 4 m/s wind shift or a 0.3 hPa trough (or an 8 K contrast), each front records `ground` facts. Drawn fronts, 3 seeds
+  x 4 days: median shift 1.7 -> 6.6 m/s, length 240 -> 318 km; a marked L on the map 7-33% of hours (none before).
+  Regression suite against the original: no regressions; tornadoes 18.3 a day, MDT+HIGH 26%, below Slight 15%. Tried
+  and dropped: frontal-wave lows deepening with the ground wind's spin (linear: long troughs still; squared: ran away to
+  -80 hPa). Next (owner agreed): open-wave L where fronts meet and pressure is lowest along them; a gentler warm-front
+  check; fronts joined at a low only where they meet.
 - High Risk hub, Sandbox and Lab (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it; the owner
   publishes the places and must turn HTTP requests on in each): the experience
   (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start

@@ -80,7 +80,12 @@ export const BOUNDARY_DEFAULTS = Object.freeze({
   // the warm edge of every broad ramp, terrain alone adding 1 K on the slope: five fronts in uniform 50 F-dewpoint air on
   // seed 1000 with 0.1-0.9 g/kg and 0.6-2.5 m/s across them.)
   // A contrast of strongTempK or more counts on its own.
-  groundShows: { moistureGkg: 2, strongTempK: 6, tempK: 3, withMoistureGkg: 1, shearMs: 4, crossCells: 2, share: 0.5 },
+  // (2026-12-10, as analysts draw a front: where the wind shifts across it or it lies in a pressure trough, troughHpa
+  // below the mean of its two sides, with the temperature (tempK) or moisture (withMoistureGkg) changing across it; a
+  // contrast of strongTempK or more still counts on its own. A moisture change alone (moistureGkg) no longer makes a
+  // front: that is the dryline's search. Until then 96% of drawn front-hours (3 seeds x 4 days) had neither a 4 m/s
+  // shift nor a 0.3 hPa trough: edges of the day's heating and of rain-cooled air drawn as fronts, typed by their drift.)
+  groundShows: { moistureGkg: Infinity, strongTempK: 8, tempK: 3, withMoistureGkg: 1, shearMs: 4, troughHpa: 0.3, crossCells: 2, share: 0.5 },
   // Drylines are searched to within drylineEdgeCells of the map's edge (the dry air comes in at the west edge on lee-trough
   // days; the fronts' 4-cell margin hid every dryline on seed 31 day 2).
   drylineEdgeCells: 1,
@@ -95,13 +100,13 @@ const MS_PER_KT = 0.514444;
 // the south here and in the returned points, like every other map product.
 function readFields(world) {
   const { width, height } = world, n = width * height;
-  const temperature = new Float64Array(n), moisture = new Float64Array(n), u = new Float64Array(n), v = new Float64Array(n), coldPool = new Float64Array(n), ground = new Float64Array(n), airT = new Float64Array(n);
+  const temperature = new Float64Array(n), moisture = new Float64Array(n), u = new Float64Array(n), v = new Float64Array(n), coldPool = new Float64Array(n), ground = new Float64Array(n), airT = new Float64Array(n), pressure = new Float64Array(n);
   world.forEachCell((cell, x, y) => {
     const k = y * width + x, surface = cell.surface;
     // Potential temperature of the air mass where the state carries it (no day-night swing, no
     // terrain in it), else of the air at the ground.
     const airMassK = Number(cell.features?.airMassThetaK);
-    coldPool[k] = Number(cell.features?.coldPoolK) || 0;
+    coldPool[k] = Number(cell.features?.coldPoolK) || 0; pressure[k] = Number(surface.seaLevelPressure ?? surface.pressure) || 1013;
     airT[k] = (surface.temperature - 32) * 5 / 9; ground[k] = ((surface.temperature - 32) * 5 / 9 + 273.15) * (1000 / (surface.pressure || 1000)) ** 0.2857;
     temperature[k] = Number.isFinite(airMassK) && airMassK > 0 ? airMassK : ground[k];
     const dewpointC = (surface.dewpoint - 32) * 5 / 9, vapour = 6.112 * Math.exp(17.67 * dewpointC / (dewpointC + 243.5));
@@ -109,7 +114,7 @@ function readFields(world) {
     const speed = (Number(surface.wind?.speed) || 0) * MS_PER_KT, direction = (Number(surface.wind?.direction) || 0) * Math.PI / 180;
     u[k] = -Math.sin(direction) * speed; v[k] = Math.cos(direction) * speed;   // v positive toward the south (down the rows)
   });
-  return { temperature, moisture, u, v, coldPool, ground, airT };
+  return { temperature, moisture, u, v, coldPool, ground, airT, pressure };
 }
 
 function smooth(values, width, height, passes) {
@@ -202,7 +207,7 @@ export function analyseBoundaries(world, options = {}) {
   const p = { ...BOUNDARY_DEFAULTS, ...options }, { width, height } = world, cellKm = world.cellSizeKm, n = width * height;
   const raw = readFields(world);
   const temperature = smooth(raw.temperature, width, height, p.smoothingPasses), moisture = smooth(raw.moisture, width, height, p.smoothingPasses);
-  const u = smooth(raw.u, width, height, 1), v = smooth(raw.v, width, height, 1);
+  const u = smooth(raw.u, width, height, 1), v = smooth(raw.v, width, height, 1), slp = smooth(raw.pressure, width, height, 1);
   const thermal = gradient(temperature, width, height, cellKm), moist = gradient(moisture, width, height, cellKm);
   const minCells = Math.max(3, Math.round(p.minLengthKm / cellKm / 1.2)), frontCells = Math.max(3, Math.round((p.frontMinLengthKm ?? p.minLengthKm) / cellKm / 1.2)), edge = p.smoothingPasses + 2;
   const outflowCells = Math.max(3, Math.round(p.outflowMinLengthKm / cellKm / 1.2)), shortestFront = Math.min(frontCells, outflowCells);
@@ -289,8 +294,10 @@ export function analyseBoundaries(world, options = {}) {
       const gs = p.groundShows, at = (field, gx, gy) => bilinear(field, width, height, gx, gy);
       const cX = x - nx * gs.crossCells, cY = y - ny * gs.crossCells, wX = x + nx * gs.crossCells, wY = y + ny * gs.crossCells;
       const dT = at(raw.airT, wX, wY) - at(raw.airT, cX, cY), dq = Math.abs(at(raw.moisture, wX, wY) - at(raw.moisture, cX, cY)), shift = Math.abs((at(u, wX, wY) - at(u, cX, cY)) * ny - (at(v, wX, wY) - at(v, cX, cY)) * nx);
-      const shows = dq >= gs.moistureGkg || dT >= gs.strongTempK || (dT >= gs.tempK && (dq >= gs.withMoistureGkg || shift >= gs.shearMs));
-      return { x: clamp(x + nx * reach, 0, width - 1), y: clamp(y + ny * reach, 0, height - 1), nx, ny, contrast: g, moistContrast: moist.size[k], outflow, shows: shows ? 1 : 0, advance: bilinear(u, width, height, coldX, coldY) * nx + bilinear(v, width, height, coldX, coldY) * ny };
+      // Whether the line lies in a pressure trough: its pressure below the mean of the two sides (hPa).
+      const trough = 0.5 * (at(slp, wX, wY) + at(slp, cX, cY)) - at(slp, x, y);
+      const shows = dq >= gs.moistureGkg || dT >= gs.strongTempK || ((dT >= gs.tempK || dq >= gs.withMoistureGkg) && (shift >= gs.shearMs || trough >= (gs.troughHpa ?? Infinity)));
+      return { x: clamp(x + nx * reach, 0, width - 1), y: clamp(y + ny * reach, 0, height - 1), nx, ny, contrast: g, moistContrast: moist.size[k], outflow, shows: shows ? 1 : 0, groundT: dT, groundQ: dq, groundShift: shift, groundTrough: trough, advance: bilinear(u, width, height, coldX, coldY) * nx + bilinear(v, width, height, coldX, coldY) * ny };
     });
     // The line it was in the last analysis (of any kind: a dryline that gains a temperature
     // contrast after dark is still that dryline).
@@ -375,6 +382,10 @@ export function analyseBoundaries(world, options = {}) {
         id: ids[i] ?? `line-${next++}`, type, symbolSide, pointsKm: points.map(toKm), lengthKm: Math.round(lengthKm(points, cellKm)), contrast: Math.round(mean('contrast') * 10) / 10, advanceMs: Math.round(mean('advance') * 10) / 10,
         // How fast each point has been moving toward the warm (or moist) air, averaged in time (m/s).
         motionMs: points.map(q => Math.round((q.motion ?? q.advance) * 10) / 10),
+        // What a front shows at the ground across it (means along the line): the air's temperature change (K), its
+        // moisture change (g/kg), the wind's change along the line (m/s) and how far the line lies below the mean
+        // pressure of its two sides (hPa).
+        ground: type === 'dryline' || !Number.isFinite(mean('groundT')) ? null : { tempK: Math.round(mean('groundT') * 10) / 10, moistureGkg: Math.round(mean('groundQ') * 10) / 10, shiftMs: Math.round(mean('groundShift') * 10) / 10, troughHpa: Math.round(mean('groundTrough') * 100) / 100 },
         widthKm: 30, active: true, diagnosed: true
       };
     }),

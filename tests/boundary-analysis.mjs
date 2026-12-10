@@ -78,7 +78,9 @@ assert.equal(analyseBoundaries(world({ temperature: [74, 77] })).boundaries.leng
 
 // --- On the regional atmosphere: a dryline in the afternoon, dry to its west.
 {
-  const model = new QuasiGeostrophicModel({ seed: 3, initialNoise: 4e-4 });
+  // (Seed 6 since 2026-12-10: with the jet 1.5 m/s weaker in strength and shear, seed 3 had no afternoon with both air
+  // masses on the map; of seeds 1-7, 1, 2, 5 and 6 had 2-3 such afternoons, each with its dryline, and 4 and 7 none.)
+  const model = new QuasiGeostrophicModel({ seed: 6, initialNoise: 4e-4 });
   model.advance(8 * 86400);
   const regional = new RegionalAtmosphere(model, { diagnostics: false, geographyOffset: 0 });   // the whole geography, high ground included
   let found = 0, afternoons = 0;

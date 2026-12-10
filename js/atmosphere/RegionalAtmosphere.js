@@ -94,8 +94,9 @@ export const REGIONAL_DEFAULTS = Object.freeze({
   // Cells over which the pressure responds to low-level temperature contrasts, and how long
   // the day's heat stays in the air after sunset.
   thermalSmoothingCells: 8, residualHeatHours: 8,
-  // Balanced winds of the map's own low-level pressure patterns (the heating's, the fronts', the cold domes', the
-  // frontal waves' and the lee trough's) fade below the low-level air's deformation radius, balanceRadiusKm: a pattern
+  // Balanced winds of the map's own round low-level pressure patterns (the heating's and the lee trough's; since
+  // 2026-12-10 not the fronts', cold domes' or frontal waves', see thermalBalance) fade below the low-level air's
+  // deformation radius, balanceRadiusKm: a pattern
   // much narrower than it is held by ageostrophic flow (a sea-breeze-like circulation), not by a balanced wind
   // (geostrophic adjustment; Gill 1982, ch. 7). The winds come from the pressure filtered as (1 - Ld^2 del^2) p_bal = p;
   // the pressure itself is kept. 0: every pattern fully balanced (before 2026-12-08).
@@ -109,6 +110,16 @@ export const REGIONAL_DEFAULTS = Object.freeze({
   // Depth (m) of the near-ground air whose own temperature shows in the pressure (the rest of
   // the column is the outer model's).
   airMassPressureDepthM: 400,
+  // Cold air behind a front is a wedge: it deepens away from the front (real frontal slopes 1:100-1:300), and the air
+  // gets colder the farther behind the front it is. So colder air weighs over a deeper layer: airMassPressureDepthM
+  // plus coldAirDepthPerK for each K it is colder than the layer the outer model holds, up to coldAirMaxDepthM. The
+  // pressure then rises on into the cold air, the isobars kink at the front and the wind turns across it.
+  // (2026-12-10: with one 400 m layer, fronts drawn over 3 seeds x 4 days had a median 1.7 m/s change in the wind along
+  // them (6 kt at the 90th percentile) and no trough (0.01 hPa); real fronts have 10-20 kt and 1-4 hPa. 1,000 and 1,500
+  // m layers gave 1.9 and 2.1 m/s: a deeper layer makes a bigger step across the front, which speeds the wind along it
+  // on both sides alike. 400 m/K: 4.8 m/s, 9.7 at the 90th percentile; 700 no more (the cap). Regression suite against
+  // the original engine: no regressions.) 0: the one layer.
+  coldAirDepthPerK: 400, coldAirMaxDepthM: 3000,
   // Cold air is a wedge, not a slab (2026-10-19): it deepens with distance behind the edge of the
   // warmer air, at domeSlope (about 1:120, as real fronts slope), from domeMinM to domeMaxM. Its
   // coldness fades from full at the ground to none at its top, so 850 and 700 mb cool once it is
@@ -506,6 +517,7 @@ export class RegionalAtmosphere {
     // the map's middle).
     const q = m.params, home = ym - shift, [upperMean, lowerMean] = m.meanWinds(ym);
     out.layerK += q.f0 * (m.meanThickness(home) - m.meanThickness(ym)) / (RD * Math.log(3));
+    out.layerMeanK = q.f0 * m.meanThickness(home) / (RD * Math.log(3));   // the mean state's at the map's own place
     out.midPsi += m.meanMidStreamfunction(home) - m.meanMidStreamfunction(ym);
     out.upperMeanU = upperMean; out.lowerMeanU = lowerMean; out.upperU += upperMean; out.lowerU += lowerMean;
     const ground = y => { const [s1, s2] = m.meanStreamfunction(y); return s2 - 0.5 * (s1 - s2); };
@@ -544,9 +556,14 @@ export class RegionalAtmosphere {
   // over the 1000-750 mb column), so a high in warm air is weaker at the ground and one in cold air
   // stronger. (2026-10-23: the 750 mb pressure was taken to the ground as it was, and highs of
   // 1037-1043 hPa sat over 85-90 F air; on seed 31 the layer was 4.4 K warm under a +22 hPa high.)
-  // Only the pressure: the winds keep the lower layer's (see windAt).
+  // Only the pressure: the winds keep the lower layer's (see windAt). Only the layer's departure from the mean state at
+  // its own latitude: the mean state's fall of temperature northward is already in the ground's mean slope
+  // (meanGroundPsi, the mean streamfunction carried down along the thermal wind). (2026-12-10: the whole layer warmth
+  // about the map's middle was taken, so its mean northward fall was counted twice: a false 12 hPa slope down to the
+  // south across the map, every day, which the lows near the fronts could not show through; on seed 2 at 20Z the
+  // pressure fell to the map's south edge where the fronts met in the north.)
   balancedPressureHpa(outer) {
-    const columnHpa = -this.params.groundColumnShare * 1013 * Math.log(1013 / 750) * (outer.layerK - this.referenceLayerK) / 285;
+    const columnHpa = -this.params.groundColumnShare * 1013 * Math.log(1013 / 750) * (outer.layerK - (outer.layerMeanK ?? this.referenceLayerK)) / 285;
     return RHO_AIR * this.model.params.f0 * (outer.lowPsi + outer.meanGroundPsi * (1 - this.params.mountainBlocking)) / 100 + columnHpa;
   }
 
@@ -714,8 +731,9 @@ export class RegionalAtmosphere {
       const layerHeld = this.heldTheta(outers[k], terrain), departure = this.theta[k] - layerHeld;
       // The shallow part follows the front closely; the weight of a deep dome beyond it adjusts
       // over that depth's deformation radius (about 200 km), as the heating's does.
-      airMass[k] = -RHO_AIR * GRAVITY * p.airMassPressureDepthM * departure / this.theta[k];
-      if (departure < 0 && this.domeDepth[k] > 0) deep[k] = -RHO_AIR * GRAVITY * Math.max(0, 0.5 * this.domeDepth[k] - p.airMassPressureDepthM) * departure / this.theta[k];
+      const weighs = departure < 0 ? Math.min(p.coldAirMaxDepthM, p.airMassPressureDepthM + p.coldAirDepthPerK * -departure) : p.airMassPressureDepthM;
+      airMass[k] = -RHO_AIR * GRAVITY * weighs * departure / this.theta[k];
+      if (departure < 0 && this.domeDepth[k] > 0) deep[k] = -RHO_AIR * GRAVITY * Math.max(0, 0.5 * this.domeDepth[k] - weighs) * departure / this.theta[k];
     });
     const smooth = (field, r) => {
       for (let pass = 0; pass < 2 && r > 0; pass++) {
