@@ -64,7 +64,21 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   CIG3+ 15% and High days 16-19%.
   Tried and not adopted: a more westerly 500 mb flow (214 deg, real 230-250). Every way (+1.5/+3 m/s both layers, +3
   mostly aloft, aloft with more damping) cost 4-6 tornadoes a day: faster systems (1,200+ km/day) and a drier, higher-based,
-  more stable low level (cloud base +100-340 m, night stretch halved). Next: none agreed.
+  more stable low level (cloud base +100-340 m, night stretch halved).
+  2026-12-11 later: tornado ratings' STP term halved (`TornadoEngine` stpScaleMph 25 -> 12): CIG3+ days 11.3 -> 7.5%, EF
+  shares nearer US. Steering nudged by the map's own STP (`RegionSteering` mapNudge, called from `AtmosphereWorld.advance`
+  after prepare): slide = plan + 0.6 x 15 m/s x STP centre's east-west place x W/(W+50); suite against the original, no
+  regressions: tornadoes 19.2/day, EF2+ 3.15, 30+ days 22.5%, MDT+HIGH 30%, below SLGT 7.5%, CIG3+ 8.75%. Radar test moved
+  to seed 2 (seeds 1 and 3 read the made storm's tornado debris in its hail core). storm-rotation blip check 2 min.
+  Tried, not adopted: outflow lines traced as a contour of the pool (patch kept outside the repo): fewer pieces (4.6 ->
+  2.6 a map) but the suite's shape tracker found them shorter-lived (median 3 -> 2 h, 6 h+ 22 -> 13%): the sharp stretch
+  shifts along the loop. Moist-side heating 200 W/m2: tornadoes 19.2 -> 14.5. Carrying the large-scale warmth by the
+  map's varying wind (wrap round lows): map air 5-10 K colder, fewer fronts, no warm fronts; the map's lows are too
+  shallow (4-9 hPa) to wrap anything, so a wrapped warm sector needs deeper large-scale lows.
+  Forecast check after it (seeds 41-45 x 3 mornings, lead caps; 2-core run, no side-by-side with the old engine): Day 1
+  right 33% / within one 100%, Day 2 40 / 90%; Brier skill calibrated tornado/wind/hail 12/30/33% (Day 1), 8/12/19%
+  (Day 2); tornado reliability holds to ~30%; Enhanced+ drawn over 21% of the map against 11% verified. No refit made.
+  Next: none agreed.
 - High Risk hub, Sandbox and Lab (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it; the owner
   publishes the places and must turn HTTP requests on in each): the experience
   (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start

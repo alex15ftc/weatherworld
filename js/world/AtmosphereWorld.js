@@ -164,6 +164,7 @@ export class AtmosphereWorld {
       if (this.regional.geographyVersion !== this.slopeVersion) this.updateSlopes();
       this.steering?.update();
       this.prepare(stepHours);
+      this.steering?.nudge(this.world);
       if (this.stormsEnabled) this.withStormEffects(() => (advanceStorms ? advanceStormEngine(this.world, stepHours) : applyStormFeedback(this.world, stepHours)));
       if (advanceStorms && this.stormsEnabled) this.onStormTick?.();
       // (Counts the steps that rewrote the cells: the game feed keeps what it reads from them

@@ -129,6 +129,12 @@ export const STEERING_DEFAULTS = Object.freeze({
   // 5-8, against 0.54 and 0.33). The regional layer's own warm-sector STP (the map's, not the outer model's) 0.71.
   // (The southerly flow's share is kept, though it did not tell the days apart: the storms' inflow is the low-level jet
   // the regional layer builds over it.)
+  // The map's own nudge (2026-12-11): after each step the slide is the plan's plus mapNudge.gain x systemSpeedMs x the
+  // map's STP centre's east-west place (-1 at its west edge, +1 at its east), times W / (W + mapNudge.weight), W the
+  // map's STP above mapNudge.floorStp summed over its cells. Best air in the map's east is the system leaving: the map
+  // rides east with it and it lingers; best air in the west, the map holds back so it comes on sooner. The outer model's
+  // 80 km cells and its look ahead cannot see the map's drylines, outflows and warm-front corners, where STP peaks.
+  mapNudge: Object.freeze({ gain: 0.6, floorStp: 0.5, weight: 50 }),
   supportKind: 'tornado', tornadoInstabK: [0, 8], tornadoSouthKt: [0, 30], tornadoShearKt: [25, 50],
   tornadoShares: Object.freeze({ lift: 0.5, south: 0.3, shear: 0.3, low: 1 }),
   // (low: the share resting on the outer model's ground pressure there, falling below its mean by tornadoLowHpa[0] to
@@ -153,6 +159,21 @@ export class RegionSteering {
     const hour = this.regional.hourUtc, day = Math.floor((hour - this.params.planHourUtc) / 24);
     if (this.lastPlanDay === null || day > this.lastPlanDay) { this.lastPlanDay = day; this.makePlan(); }
     else if (this.plan && (this.plan.kind === 'nearLow' || this.plan.kind === 'upperLow') && hour - (this.plan.aimedHourUtc ?? this.plan.hourUtc) >= this.params.reaimHours - 1e-6) this.reaim();
+  }
+
+  // The plan's slide plus the map's own nudge toward its STP (see mapNudge), from the cells' STP after a step.
+  nudge(world) {
+    const nudge = this.params.mapNudge, regional = this.regional;
+    if (!nudge || !this.plan || !Number.isFinite(this.plan.slideMs) || !world?.cells) return;
+    const { width, height } = world; let total = 0, east = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const w = Math.max(0, (world.cells[y]?.[x]?.derived?.stp ?? 0) - nudge.floorStp);
+      total += w; east += w * (x - (width - 1) / 2) / ((width - 1) / 2);
+    }
+    const share = total > 0 ? east / total : 0, held = total / (total + nudge.weight);
+    const limit = this.params.systemSpeedMs;
+    regional.slideMs = clamp(this.plan.slideMs + nudge.gain * limit * share * held, -limit, limit);
+    this.plan.nudgeMs = Math.round((regional.slideMs - this.plan.slideMs) * 10) / 10;
   }
 
   // On a day aimed at a low, the slide is worked out again every reaimHours from a fresh look

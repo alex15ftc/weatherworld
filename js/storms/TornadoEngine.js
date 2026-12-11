@@ -799,7 +799,10 @@ function motionDirection(v = {}) { return (Math.atan2(v.east ?? 0, v.north ?? 0)
 // (2026-12-11: rotationScaleMph 65 to 59 with the steeper genesis rate (TORNADO above), which puts tornadoes under the most
 // strongly rotating storms: tornado winds' 90th and 97th percentiles had risen 131 -> 140 and 158 -> 169 mph and EF3 4.3 ->
 // 6.4%, 8 seeds x 10 days, with power 1.5.)
-const INTENSITY = { baseScaleMph: 22, rotationScaleMph: 59, tail: 0.7, stpScaleMph: 25, stpPower: 1.5, stpFull: 6, matureMinutes: 6, occlusionLoss: 0.6, spinUpPerHour: 6 };
+// (2026-12-11, later: stpScaleMph 25 to 12. With tornadoes now under the high-STP supercells the term raised every tornado of
+// one high-STP area together, so violent ones clustered: tornado CIG3+ days 11.3 -> 7.5% (real 1.5), High days 13.8 -> 8.8%,
+// EF0/1/2/3/4+ 33/46/15/5.4/1.3 -> 37/45/13/3.6/0.9% (US 52/35/9/2.4/0.5), EF2+ 3.80 -> 3.17 a day, no regressions.)
+const INTENSITY = { baseScaleMph: 22, rotationScaleMph: 59, tail: 0.7, stpScaleMph: 12, stpPower: 1.5, stpFull: 6, matureMinutes: 6, occlusionLoss: 0.6, spinUpPerHour: 6 };
 // An EF rating is assigned from the damage a tornado leaves, not from its wind. Most of a
 // tornado's path crosses nothing that can show its full strength, so the rating usually falls
 // short of the wind, more so for a short track. The rated wind is the wind above 65 mph times
