@@ -42,7 +42,11 @@ export const ROTATION = Object.freeze({
   // DCAPE near 1,000 J/kg had cut the low-level rotation of supercells to a third of the morning's,
   // and the evening's best environments gave weak tornadoes or none; with it the 3-9 pm share of
   // tornadoes went from 35% to 43%.)
-  stretchLapse: [5, 9], lowHelicity: [75, 300], helicityFloor: 0.1, cloudBaseM: [2000, 1000], outflowBalance: [1.4, 2.4],
+  // (2026-12-11: lowHelicity [75, 300] to [75, 550], with TornadoEngine's steeper rate: in STP 1+ the median right-moving
+  // supercell had this term at its full value, so more helicity, which STP counts without limit, added nothing to its
+  // tornadoes: 15% of supercells whose highest STP was 1-2 made one, 20% at 2-4 and 16-36% at 4+, 2 seeds x 6 days. The
+  // cloud base keeps STP's own range: tried to 600 m, it held back the common 1,000-1,200 m bases STP leaves alone.)
+  stretchLapse: [5, 9], lowHelicity: [75, 550], helicityFloor: 0.1, cloudBaseM: [2000, 1000], outflowBalance: [1.4, 2.4],
   // Inhibition (J/kg) at which a storm fed from the ground takes all, and none, of its inflow from near the ground.
   // (2026-10-21: [50, 200] to [30, 120]; it is read from the surface parcel as well for the rotation
   // near the ground, see surfaceFed.)

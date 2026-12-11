@@ -72,7 +72,13 @@ export function initializeTornadoState(storm) {
 // more often, so its first one is drawn less often to keep the count.)
 // (fullRatePerHour 0.20 to 0.16 on 2026-11-22 with the storms that come in from the margin round the map, InitiationEngine
 // INFLOW: 1,900 tornadoes on 8 seeds x 10 days with 0.20, 1,412 with 0.16, against 1,524 without the margin.)
-const TORNADO = { onsetRotation: [0, 0.5], fullRatePerHour: 0.16, power: 1, sustainRotation: 0.055, outlookHours: 0.5, driftKph: 30 };
+// (2026-12-11, with StormRotation's lowHelicity [75, 300] to [75, 550]: onsetRotation [0, 0.8], power 1 to 1.25
+// and fullRatePerHour 0.16 to 0.37 to keep the count. Supercells reached the full rate at a low-level rotation of 0.5 and got
+// it in proportion below, so the rate barely followed the setup: on seeds 1-2 x 5 days a right-moving supercell in STP 2-4
+// formed tornadoes at 0.11-0.16 an hour against 0.04-0.11 under STP 0.5, and 15-20% of those reaching STP 1-4 made one. Now
+// the STP 4+ rate is 4-6 times the STP under 0.5 one (was 1-2.5). Power 1.5 (rate 0.5) clustered strong tornadoes on the big
+// days: tornado CIG3+ days 5 -> 15%, High days 7.5 -> 16-19%.)
+const TORNADO = { onsetRotation: [0, 0.8], fullRatePerHour: 0.37, power: 1.25, sustainRotation: 0.055, outlookHours: 0.5, driftKph: 30 };
 const ramp = (value, low, high) => clamp(((Number(value) || 0) - low) / (high - low), 0, 1);
 
 // The significant tornado parameter of the storm's inflow, kept for the maps and reports.
@@ -790,7 +796,10 @@ function motionDirection(v = {}) { return (Math.atan2(v.east ?? 0, v.north ?? 0)
 // (Later on 2026-10-26, after the low-level jet fix: baseScaleMph 20 to 22, stpScaleMph 45 to 25, tail 0.8 to 0.7. With realistic
 // helicity, tornado-time STP reached the record's range (90th percentile 3.6) and STP 3-6 gave 47% EF2+; now 35%, and EF0-4
 // 53.6 / 32.8 / 9.6 / 3.1 / 0.6% against the US record's 52 / 35 / 9 / 2.4 / 0.45.)
-const INTENSITY = { baseScaleMph: 22, rotationScaleMph: 65, tail: 0.7, stpScaleMph: 25, stpPower: 1.5, stpFull: 6, matureMinutes: 6, occlusionLoss: 0.6, spinUpPerHour: 6 };
+// (2026-12-11: rotationScaleMph 65 to 59 with the steeper genesis rate (TORNADO above), which puts tornadoes under the most
+// strongly rotating storms: tornado winds' 90th and 97th percentiles had risen 131 -> 140 and 158 -> 169 mph and EF3 4.3 ->
+// 6.4%, 8 seeds x 10 days, with power 1.5.)
+const INTENSITY = { baseScaleMph: 22, rotationScaleMph: 59, tail: 0.7, stpScaleMph: 25, stpPower: 1.5, stpFull: 6, matureMinutes: 6, occlusionLoss: 0.6, spinUpPerHour: 6 };
 // An EF rating is assigned from the damage a tornado leaves, not from its wind. Most of a
 // tornado's path crosses nothing that can show its full strength, so the rating usually falls
 // short of the wind, more so for a short track. The rated wind is the wind above 65 mph times

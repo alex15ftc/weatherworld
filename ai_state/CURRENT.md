@@ -56,7 +56,15 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   2.0 -> 4.6 a map, life 2 -> 3 h, 6 h+ 12 -> 22%, tornadoes within 40 mi of one 27 -> 59%. Short edge pieces still
   flicker (merge into longer lines); one line per pool would fix it. Dryline motion re-measured 9 am -> 7 pm: 100-260 km
   east on days with a clear line, 40-70 km back west at night (the earlier hourly measure was cell-quantised);
-  moist-side heating 110 -> 200 W/m2 made no consistent difference, not adopted. Next: none agreed.
+  moist-side heating 110 -> 200 W/m2 made no consistent difference, not adopted.
+  2026-12-11: tornado chance follows STP (`StormRotation` lowHelicity [75, 550]; `TornadoEngine` onsetRotation [0, 0.8],
+  power 1.25, fullRatePerHour 0.37, rotationScaleMph 59). Supercells in STP 4+ form tornadoes 4-6x the rate of those under
+  STP 0.5 (was ~1-2.5x). Regression: tornadoes 18.0/day, EF2+ 3.80, 30+ days 20%, MDT+HIGH 26%, below SLGT 11.3%, EF
+  shares ok; tornado CIG3+ days 11.3% flagged (was 5, target 1.5; halves 5/17.5), accepted by the owner. Power 1.5 gave
+  CIG3+ 15% and High days 16-19%.
+  Tried and not adopted: a more westerly 500 mb flow (214 deg, real 230-250). Every way (+1.5/+3 m/s both layers, +3
+  mostly aloft, aloft with more damping) cost 4-6 tornadoes a day: faster systems (1,200+ km/day) and a drier, higher-based,
+  more stable low level (cloud base +100-340 m, night stretch halved). Next: none agreed.
 - High Risk hub, Sandbox and Lab (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it; the owner
   publishes the places and must turn HTTP requests on in each): the experience
   (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start
