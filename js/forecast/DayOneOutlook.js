@@ -38,6 +38,17 @@ export const OUTLOOK = Object.freeze({
   // Cheap runs each member carries on the days it runs with storms (runOutlookMemberSet): Day 1 is
   // 8 full + 24 cheap, Day 2 4 + 12. (2026-10-28, the user's request for more runs per outlook.)
   cheapPerMember: 3,
+  // The day's highest category anchored to the runs' own (2026-12-12): each run's day (full and cheap), judged as the real
+  // day is judged, has a highest category; their median (anchor.share of the way up) is what the outlook's highest category is
+  // brought to. Down by the cap (maxCategory); up by lifting the hazard that needs it least, by the least factor up to
+  // anchor.liftMax that brings anchor.minShare of the map to that category, each place's chance raised in proportion to its
+  // share of the hazard's peak (anchor.power). (The least factor that reached it anywhere drew a one-cell Moderate.) On the
+  // 15 Day 1s of seeds 41-45 the full runs' median category was right on 60% of days and the issued outlook on 33%:
+  // averaging runs whose storms fall in different places flattens a big day's peak, and one run's violent tornado can
+  // hatch a modest one. Scored on 30 Day 1s (seeds 41-50 x 3; the lift settings tuned on 41-45): right 47% -> 57%, within one
+  // category 97% -> 100%, too high / too low 20 / 33% -> 23 / 20%; the full runs alone also 57%, within one 97%.
+  // (Day 2's 4 runs' median was right on 30%, against 60% issued: not anchored.)
+  anchor: { day1: { share: 0.5, liftMax: 3, power: 1, minShare: 0.04 } },
   // The outlooks, how often each is issued afresh (hours, counted from 12Z), and what each
   // gives a chance of.
   days: ['day1', 'day2', 'day3'],
@@ -765,6 +776,25 @@ export function combineOutlook(members, { caution = OUTLOOK.caution, issuedHourU
       if (sigma > 0) support = spreadOut(support, width, height, sigma);
       for (let i = 0; i < n; i++) if (support[i] < need - 1e-6 && intensity[hazard][i] > t) intensity[hazard][i] = t;
     });
+  }
+  // The day's highest category anchored to the full runs' own (OUTLOOK.anchor).
+  const anchor = process.env.OUTLOOK_ANCHOR === '0' ? null : OUTLOOK.anchor?.[day];   // (OUTLOOK_ANCHOR=0: scored without, outlook-verify)
+  const full = members.filter(m => !m.fromIngredients && m.dayCategory);
+  if (anchor && full.length >= 3) {
+    const ranks = full.map(m => rank(m.dayCategory)).sort((a, b) => a - b), target = ranks[Math.min(ranks.length - 1, Math.floor(anchor.share * ranks.length))];
+    // The category a hazard reaches over at least anchor.minShare of the map (its top over any place, for the test of top).
+    const topWith = (hazard, factor, peak, least = 1) => { const counts = new Array(WORLD_RISK_ORDER.length).fill(0); for (let i = 0; i < n; i++) { const c = chance[hazard][i]; if (!(c > 0)) continue; const lifted = c * (1 + (factor - 1) * (c / peak) ** (anchor.power ?? 2)); counts[rank(categoryAt(hazard, lifted, intensity[hazard][i]))]++; } let covered = 0; for (let r = counts.length - 1; r > 0; r--) { covered += counts[r]; if (covered >= least) return r; } return 0; };
+    const least = Math.max(1, Math.round((anchor.minShare ?? 0) * n));
+    let top = 0; for (const hazard of hazards) top = Math.max(top, topWith(hazard, 1, 1));
+    if (top < target) {
+      let pick = null;
+      for (const hazard of hazards) {
+        let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, chance[hazard][i]);
+        if (!(peak > 0)) continue;
+        for (let factor = 1.02; factor <= anchor.liftMax + 1e-9; factor += 0.02) if (topWith(hazard, factor, peak, least) >= target) { if (!pick || factor < pick.factor) pick = { hazard, factor, peak }; break; }
+      }
+      if (pick) for (let i = 0; i < n; i++) { const c = chance[pick.hazard][i]; if (c > 0) chance[pick.hazard][i] = Math.min(100, c * (1 + (pick.factor - 1) * (c / pick.peak) ** 2)); }
+    } else if (top > target) maxCategory = maxCategory && rank(maxCategory) < target ? maxCategory : WORLD_RISK_ORDER[target];
   }
   // The cap: where a hazard alone would give more than maxCategory, its intensity group and its chance come down to the
   // combination that gives the highest category within the cap, with the fewest contour levels taken off the chance and
