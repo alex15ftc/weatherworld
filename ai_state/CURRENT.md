@@ -78,7 +78,11 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   Forecast check after it (seeds 41-45 x 3 mornings, lead caps; 2-core run, no side-by-side with the old engine): Day 1
   right 33% / within one 100%, Day 2 40 / 90%; Brier skill calibrated tornado/wind/hail 12/30/33% (Day 1), 8/12/19%
   (Day 2); tornado reliability holds to ~30%; Enhanced+ drawn over 21% of the map against 11% verified. No refit made.
-  Next: none agreed.
+  2026-12-12: outlook chances' Day 1/2 table set halfway to a refit on the practically perfect chance (seeds 1-8 x 5;
+  `outlookCalibration.js`): seeds 41-45 Enhanced+ 21 -> 15% of the map (11 verified), Moderate on 20% of Day 1s (27
+  verified), too high/low 40/27 -> 33/33%, Day 2 right 40 -> 60%, issued skill -1 to -3. The full refit never issued
+  Moderate. day1update not refit. Saved runs for re-scoring: /home/claude/fc/arch41 (container, not in git).
+  Next: how the forecast runs pick out the big days (Day 1 highest category right ~33% with any table).
 - High Risk hub, Sandbox and Lab (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it; the owner
   publishes the places and must turn HTTP requests on in each): the experience
   (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start
