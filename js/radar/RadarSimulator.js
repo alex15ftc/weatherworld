@@ -15,6 +15,8 @@ import { buildSounding } from '../sounding.js';
 import { updraughtProfile, STRUCTURE as FRAME } from '../storms/StormStructure.js';
 import { coldPoolSpeedMs, coldPoolDepthM, outflowShare, poolDriftMs } from '../storms/ColdPool.js';
 import { addMesoWind, addTornadoWind, vortexClearing } from '../storms/StormVortices.js';
+import { stormBlueprint, blueprintDbz, BLUEPRINT } from './StormBlueprint.js';
+import { rotatingShare, lineShare } from '../storms/StormModeEngine.js';
 
 const KT_TO_MS = 0.514444;
 const STORM_BIN_KM = 10;
@@ -173,8 +175,17 @@ export function buildRadarScene(world) {
 
 // One storm's precipitation (PrecipitationField.js). shared: in memory other threads can read;
 // the other options (stride, leastResKm, fine) give a coarser field for a quick look.
+// A supercell's echo also carries its CM1 map (StormBlueprint.js), which precipitationEcho shapes the echo by.
 export function buildStormEcho({ storm, top, freezing, su, sv, inflowVapourGm3, precipitableWaterIn, midLevelRh, subsaturationAloft }, options = {}) {
-  return buildStormPrecipitation(storm, { topM: top, freezingM: freezing, su, sv, inflowVapourGm3, precipitableWaterIn, midLevelRh, subsaturationAloft }, options);
+  const echo = buildStormPrecipitation(storm, { topM: top, freezingM: freezing, su, sv, inflowVapourGm3, precipitableWaterIn, midLevelRh, subsaturationAloft }, options);
+  if (echo && options.blueprint !== false) {
+    const bp = stormBlueprint(storm, { rotatingShare, lineShare });
+    if (bp) {
+      // (the map can reach beyond the engine's own fall-out, whose extent stays the field's: reachOf takes both in)
+      echo.blueprint = bp;
+    }
+  }
+  return echo;
 }
 
 // reuseEnv: the env of an earlier call on the same cells (it depends on the cells alone).
@@ -402,8 +413,8 @@ export function assembleRadarScene(inputs, echoes) {
   const scene = {
     validHourUtc, localHour, insectZ: 10 ** (biologicalDbz(localHour) / 10), domainWidthKm, domainHeightKm, env, storms, boundaries,
     stormBins: binItems(storms, STORM_BIN_KM, domainWidthKm, domainHeightKm, s => [
-      s.x + Math.min(s.echo.minX, s.pool?.x0 ?? Infinity), s.y + Math.min(s.echo.minY, s.pool?.y0 ?? Infinity),
-      s.x + Math.max(s.echo.maxX, s.pool ? s.pool.x0 + (s.pool.nx - 1) * s.pool.res : -Infinity), s.y + Math.max(s.echo.maxY, s.pool ? s.pool.y0 + (s.pool.ny - 1) * s.pool.res : -Infinity)]),
+      s.x + Math.min(reachOf(s.echo).minX, s.pool?.x0 ?? Infinity), s.y + Math.min(reachOf(s.echo).minY, s.pool?.y0 ?? Infinity),
+      s.x + Math.max(reachOf(s.echo).maxX, s.pool ? s.pool.x0 + (s.pool.nx - 1) * s.pool.res : -Infinity), s.y + Math.max(reachOf(s.echo).maxY, s.pool ? s.pool.y0 + (s.pool.ny - 1) * s.pool.res : -Infinity)]),
     boundaryBins: binItems(boundaries, BOUNDARY_BIN_KM, domainWidthKm, domainHeightKm, b =>
       [Math.min(b.ax, b.bx) - 4, Math.min(b.ay, b.by) - 4, Math.max(b.ax, b.bx) + 4, Math.max(b.ay, b.by) + 4]),
     stormMotion: meanStormMotion(storms, env, domainWidthKm / 2, domainHeightKm / 2, Infinity)
@@ -971,9 +982,10 @@ const HAIL_CC = { small: 0.97, giant: 0.85, mm: [19, 76] };
 // A storm's precipitation at one place, as a radar sees it: rain below the freezing level, ice
 // above (which reflects a fifth as well), a bright band where snow melts, hail, and debris.
 function stormHydrometeors(s, lx, ly, z, out) {
-  const e = s.echo;
-  if (lx < e.minX || ly < e.minY || lx > e.maxX || ly > e.maxY) return;
+  const e = s.echo, r = reachOf(e);
+  if (lx < r.minX || ly < r.minY || lx > r.maxX || ly > r.maxY) return;
   precipitationEcho(e, s.freezing, lx, ly, z, out);
+  if (lx < e.minX || ly < e.minY || lx > e.maxX || ly > e.maxY) return;
   const debris = sampleDebris(e, lx, ly, z);
   if (debris > 0) {
     const cell = Math.floor((lx + 99) * 7) * 977 + Math.floor((ly + 99) * 7);
@@ -984,7 +996,40 @@ function stormHydrometeors(s, lx, ly, z, out) {
 // Z) at a place lx, ly km from the storm's centre and z m above the ground; fz is the freezing
 // level. Returns the share of the precipitation there that is snow (not yet melted).
 export function precipitationEcho(e, fz, lx, ly, z, out) {
+  if (e.blueprint && blueprintDbz(e.blueprint, lx, ly, z, BP_SAMPLE)) return blueprintEcho(e, fz, lx, ly, z, out);
+  return engineEcho(e, fz, lx, ly, z, out);
+}
+// Inside a supercell's CM1 map (StormBlueprint.js): the engine's echo there is moved toward the map's in dBZ by the map's
+// weight (radarwork's cm1Blend), and its rain, hail and dual-polarization parts scaled with it; where the engine has no
+// echo and the map has, rain of the map's reflectivity. (2026-12-13, AGENTS.md "The radar's CM1 supercells".)
+const BP_SAMPLE = { dbz: 0, edge: 0, lower: 0 }, BP_FLOOR_DBZ = -10, BP_KEYS = ['zh', 'zv', 'cc', 'hail', 'hailFall'];
+const bpBefore = { zh: 0, zv: 0, cc: 0, hail: 0, hailFall: 0 };
+function blueprintEcho(e, fz, lx, ly, z, out) {
+  const target = BP_SAMPLE.dbz;
+  for (const k of BP_KEYS) bpBefore[k] = out[k] ?? 0;
+  const snow = engineEcho(e, fz, lx, ly, z, out);
+  const added = out.zh - bpBefore.zh;
+  const d = added > 1e-3 ? 10 * Math.log10(added) : BP_FLOOR_DBZ;
+  // (it adds wherever it reaches, and takes away only near the core: StormBlueprint BLUEPRINT.lowerKm)
+  const goal = d + (target - d) * e.blueprint.weight * (target > d ? BP_SAMPLE.edge : BP_SAMPLE.lower);
+  if (added > 1e-3) {
+    const f = 10 ** ((goal - d) / 10);
+    for (const k of BP_KEYS) if (out[k] !== undefined) out[k] = bpBefore[k] + (out[k] - bpBefore[k]) * f;
+  } else if (goal > 0) {
+    const frozen = smoothstep(fz - 300, fz + 700, z);
+    addEcho(out, 10 ** (goal / 10), 1.2 * (1 - frozen) + 0.3 * frozen, 0.99 - 0.005 * frozen);
+  }
+  return snow;
+}
+// How far a storm's echo reaches (km from its centre): its own fall-out's extent and, for a supercell, its CM1 map.
+export function reachOf(e) {
+  if (!e.blueprint) return e;
+  const h = BLUEPRINT.halfKm;
+  return (e.blueprintReach ??= { minX: Math.min(e.minX, -h), minY: Math.min(e.minY, -h), maxX: Math.max(e.maxX, h), maxY: Math.max(e.maxY, h) });
+}
+function engineEcho(e, fz, lx, ly, z, out) {
   let snow = 0;
+  if (lx < e.minX || ly < e.minY || lx > e.maxX || ly > e.maxY) return snow;
   if (samplePrecipitation(e, lx, ly, z, tmp)) {
     // (the tornado's swirl flings its rain and hail out of its core: StormVortices.js vortexClearing)
     const kept = e.vortices ? vortexClearing(e.vortices, lx, ly, z) : 1;

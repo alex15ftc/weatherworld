@@ -21,6 +21,12 @@ and business state lives in `ops/`.
 
 - **No hard-coding or painting.** Storm and atmosphere behaviour comes from the fields through continuous relations:
   no rules keyed on labels, no vetoes, stepped caps or painted values.
+- **The radar's CM1 supercells (2026-12-13, the owner's decision): one exception, display only.** The engine decides every
+  storm. The radar shapes a supercell's echo from CM1 blueprint maps (`js/radar/StormBlueprint.js`,
+  `data/cm1/supercell-blueprint.json`, eight CM1 500 m runs), chosen and placed only from the engine's own storm state
+  (age, rotation, line organization, environment, left/right mover), so every server draws the same picture. It is
+  read wherever `precipitationEcho` is (radar scans and mosaics, the game's rain shafts, model reflectivity) and never
+  feeds back into a storm: no storm, report, outlook or forecast may read it. Everything else stays unpainted.
 - **Regression suite around every engine batch** (`engine-batch` skill): baseline before, check after, keep nothing
   that regresses beyond tolerance. Engine equivalence: `node tools/engine/fingerprint.mjs <seed> <hours> out.json`
   then `--compare a b`.

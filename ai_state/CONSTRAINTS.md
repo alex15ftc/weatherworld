@@ -20,7 +20,8 @@
 ## Never Repeat
 
 - **Hard-coded or painted behaviour** (rules keyed on labels, vetoes, stepped caps, painted values): storm and
-  atmosphere behaviour comes from the fields through continuous relations.
+  atmosphere behaviour comes from the fields through continuous relations. The one exception is display only: the radar's CM1 supercell
+  echoes (TECH_DECISIONS 2026-12-13), which no storm, report, outlook or forecast may read.
 - **Hours-long runs without asking:** ask before forecast checks (~25 min) or refits (~80 min).
 - **Hand-made RemoteEvents or RemoteFunctions in `roblox/`:** declare a Network event or request in `Shared/Net`.
   A Network event that arrives before its client listener is set is dropped, so every stream keeps its ready

@@ -1,6 +1,6 @@
 # Current
 
-Updated: 2026-12-09
+Updated: 2026-12-13
 
 <!-- Rewrite in place when the objective, what is true now, next actions, or blockers
      change. Write plain sentences a reader with no context can act on. Respect each
@@ -18,6 +18,15 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
 
 ## True Now
 
+- Radar supercells from CM1 (2026-12-13, owner's request; on main, not deployed): the radar shapes each supercell's echo
+  from radarwork's eight-run CM1 blueprint, chosen from the engine's storm state (TECH_DECISIONS 2026-12-13; AGENTS.md
+  exception). Same scans byte for byte in two processes; world state identical to main over 24 h (fingerprint, seed 2);
+  radar-simulator, radar-pool, game-fields, storm-appearance pass; radar-range-and-coverage fails as it already did on
+  main. Scans ~10% slower. Next: the owner compares with radarwork; not yet seen in the game. Kept off main, in a
+  session workspace only: an engine change letting rotating updraughts resist 0.9 of their outflow's undercutting
+  (StormBudgets `rotationLift` 0.6 -> 0.9; matches CM1's long-lived updraughts but hail reports a day 134 -> 248, EF2+
+  3.2 -> 4.5), and curvature-based storm splits (left-movers 1.7 -> 24% of supercell time until they fade in
+  wrong-signed spin); the owner wants both looked at again with hail.
 - Engine realism batch (2026-12-09, owner's request; on main b173acb, engine deployed from it 2026-12-09 18:45Z; the
   live world carried over at hour 5502 (WEATHER_KEEP_WORLD) and took up the new jet settings as it resumed): the cap's lid
   comes in along the south edge by back-trajectory (it entered only on the western fifth); the map's small low-level
