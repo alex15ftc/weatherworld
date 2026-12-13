@@ -85,7 +85,11 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   Day 1's highest category anchored to the median of its runs' own day categories (`DayOneOutlook.js` OUTLOOK.anchor:
   cap down; lift the hazard needing least, up to 3x, until 4% of the map reaches it). 30 Day 1s (seeds 41-50 x 3, runs
   saved in /home/claude/fc/arch41 and arch46, container only): right 47 -> 57%, within one 97 -> 100%. Day 2 not anchored
-  (its 4 runs' median scored worse than the issued outlook). Next: none agreed.
+  (its 4 runs' median scored worse than the issued outlook).
+  Day 1 wind intensity groups drawn at Day 2's shares (were never): 30 Day 1s right 57 -> 60%. day1update's tornado row
+  set to day1's (owner's 2026-11-16 rule; it had kept the old inflated row). High days (3 of 30) fail in different ways
+  (size, a verification contour quirk on seed 47, the missing wind groups): too few to tune. outlook-updates-verify.mjs
+  --calibration-data records no practically perfect chance (only hits). Next: none agreed.
 - High Risk hub, Sandbox and Lab (2026-11-30, owner's request; on main 16d8d3a, engine deployed from it; the owner
   publishes the places and must turn HTTP requests on in each): the experience
   (universe 10770990096) is three places, `roblox/Shared/Places.luau`: hub "High Risk" 93313860341633 (start
