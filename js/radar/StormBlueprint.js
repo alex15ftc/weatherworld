@@ -1,5 +1,5 @@
 // What a supercell looks like on radar, from the CM1 cloud model (2026-12-13, the owner's choice; AGENTS.md, "The radar's
-// CM1 supercells"). Eight CM1 500 m supercell runs (data/cm1/supercell-blueprint.json, from radarwork's ensemble blueprint:
+// CM1 supercells"). Eight CM1 500 m supercell runs (js/radar/supercell-blueprint.json, from radarwork's ensemble blueprint:
 // tools/cm1/blueprint-to-json.mjs) are kept as a mean and six patterns on a storm-centred grid of 32 x 32 cells of 1.5 km,
 // with each run's pattern strengths for every minute 40-130 of its life. A storm's map is the patterns at the strengths of
 // the runs whose environment is nearest its own (0-6 km shear, 0-1 km helicity, low-level moisture), at the CM1 minute its
@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import { STORM_PROPENSITY } from '../storms/environmentSampling.js';
 
-const D = JSON.parse(fs.readFileSync(new URL('../../data/cm1/supercell-blueprint.json', import.meta.url), 'utf8'));
+const D = JSON.parse(fs.readFileSync(new URL('./supercell-blueprint.json', import.meta.url), 'utf8'));
 const N = D.N, CELL = D.CellKm, NC = N * N, NF = D.Fields.length, NM = D.NModes;
 const HALF = (N - 1) * CELL / 2;                       // the first cell's centre sits at -HALF
 const KT = 0.514444;

@@ -18,7 +18,8 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
 
 ## True Now
 
-- Radar supercells from CM1 (2026-12-13, owner's request; on main, not deployed): the radar shapes each supercell's echo
+- Radar supercells from CM1 (2026-12-13, owner's request; on main, deployed 2026-12-13; the first deploy, d987b97, failed
+  its health check because the image leaves data/ out, so the blueprint now sits in js/radar/): the radar shapes each supercell's echo
   from radarwork's eight-run CM1 blueprint, chosen from the engine's storm state (TECH_DECISIONS 2026-12-13; AGENTS.md
   exception). Same scans byte for byte in two processes; world state identical to main over 24 h (fingerprint, seed 2);
   radar-simulator, radar-pool, game-fields, storm-appearance pass; radar-range-and-coverage fails as it already did on

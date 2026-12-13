@@ -1,15 +1,16 @@
 // Converts the CM1 ensemble storm blueprint (radarwork's ReplicatedStorage.Radar.StormBlueprint, Version 2: eight CM1
 // 500 m supercell runs, minutes 40-130, distilled into a mean and six patterns on a storm-centred 32 x 32 grid of
-// 1.5 km cells) into the radar's data file. The Luau module is kept beside this script as it came from the Studio place.
+// 1.5 km cells) into the radar's data file. It sits in js/radar because the engine's image leaves data/ out
+// (.dockerignore, .railwayignore). The Luau module is kept beside this script as it came from the Studio place.
 //
-//   node tools/cm1/blueprint-to-json.mjs [tools/cm1/StormBlueprint.v2.luau] [data/cm1/supercell-blueprint.json]
+//   node tools/cm1/blueprint-to-json.mjs [tools/cm1/StormBlueprint.v2.luau] [js/radar/supercell-blueprint.json]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = process.argv[2] ?? path.join(here, 'StormBlueprint.v2.luau');
-const out = process.argv[3] ?? path.join(here, '..', '..', 'data', 'cm1', 'supercell-blueprint.json');
+const out = process.argv[3] ?? path.join(here, '..', '..', 'js', 'radar', 'supercell-blueprint.json');
 
 // A reader for the plain table literal the generator writes: tables, keys (name = / ["name"] =), strings,
 // numbers, true/false/nil and -- comments. Nothing else is needed.
