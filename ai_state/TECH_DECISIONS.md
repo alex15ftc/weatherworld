@@ -16,6 +16,18 @@
 
 ## Decisions
 
+### 2026-12-13 — Radar grain and blueprint eddies, from radarwork
+
+- Status: active
+- Decision: every reflectivity gate (scans and composite mosaics) gets `radarGrain` in `RadarSimulator.js`: a four-octave
+  value-noise pattern of 0.5-4.5 km features, 1.8 dB, moving with the scene's mean storm motion and turning over every
+  30 min, 1.5x in echo under 30 dBZ (radarwork's Effects.Texture: DB 1.8, EdgeBoost 0.5). The CM1 blueprint maps are read
+  through a storm-own displacement of up to ~3 km at 2.5-14 km scales, evolving every 25 min of storm age (radarwork's
+  PrecipGrid eddies). Both deterministic from position, world time, storm id and age; display only.
+- Rationale: owner, 2026-12-13: "I just want it to look like what we have in radarwork". Radarwork's storm shapes were
+  already close; its look comes from grain and torn edges, which WeatherWorld's smooth bilinear maps lacked.
+- Follow-up: cores still smoother than radarwork's; tune from the owner's in-game comparison.
+
 ### 2026-12-13 — The radar draws supercells from the CM1 blueprint (display only)
 
 - Status: active

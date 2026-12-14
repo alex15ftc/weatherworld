@@ -136,6 +136,14 @@ const THREE_BODY = { lossDb: 48, fullDbz: 70, fadeKm: 4, reachFades: 3, leastHai
 // of ZDR, the WSR-88D's specified estimate errors. Until 2026-11-14 0.8 and 0.18: half that, and an echo
 // with none of a real display's gate-to-gate grain.)
 const NOISE = { dbz: 1.7, correlation: 0.008, zdrDb: 0.35 };
+// The grain of real reflectivity (2026-12-13, radarwork's RadarScanner "Radar texture", Config.Effects.Texture): rain
+// varies on scales far below what the storm's field resolves, so beside each gate's own noise (NOISE) every gate
+// gets a fractal pattern tied to the air: features of 0.4-4.5 km (radarwork's 8-90 studs at 20 studs a km), more of
+// the larger ones (amplitude as (size / 4.5 km)^0.7), db its standard deviation, moving with the storms and slowly
+// changing (evolveMin), and edgeBoost times stronger in light echo (under edgeBelowDbz, full by edgeOverDb under it),
+// where real data is grainiest. It mottles cores and tears edges into speckle, as radarwork's scope shows.
+// (octaves: [km, amplitude]; rms: the sum's standard deviation, measured, so db is the texture's own.)
+const TEXTURE = { db: 1.8, edgeBoost: 0.5, edgeBelowDbz: 30, edgeOverDb: 20, evolveMin: 30, octaves: [[4.5, 1], [2.2, 0.62], [1.1, 0.38], [0.5, 0.23]], rms: 0.4637 };
 // A tornado's wind is as deep as the tornado is strong: a weak one is seen only in the lowest
 // kilometre; a violent one reaches several kilometres.
 const tornadoDepthM = windMs => clamp(800 + 36 * (windMs - 30), 700, 3500);
@@ -627,7 +635,8 @@ export function scanRadarTilt(scene, site, tiltDeg, { gateKm = RADAR_GATE_KM, ra
       }
       const lowSnr = Math.exp(-snr / 6);
       const noise = gateNoise(index, noiseSalt) * 2 - 1, velocityNoise = gateNoise(index, noiseSalt + 0.003) * 2 - 1, polarNoise = gateNoise(index, noiseSalt + 0.006) * 2 - 1;
-      ref[index] = encodeRadarValue('reflectivity', dbz + noise * (NOISE.dbz + 1.6 * lowSnr));
+      const geo = gateGeometry[g], grain = radarGrain(site.xKm + geo.ground * sinAz, site.yKm - geo.ground * cosAz, scene.validHourUtc, su, sv, dbz);
+      ref[index] = encodeRadarValue('reflectivity', dbz + grain + noise * (NOISE.dbz + 1.6 * lowSnr));
       // Along a raised beam the targets' vertical motion shows too: the air's rise less their fall.
       const falling = OWN_WEIGHT * sumFall[index] + NEIGHBOUR_WEIGHT * (sumFall[l] + sumFall[n]);
       const rise = OWN_WEIGHT * sumRise[index] + NEIGHBOUR_WEIGHT * (sumRise[l] + sumRise[n]);
@@ -757,6 +766,8 @@ export function buildRadarMosaic(scene, sites, { rows = null, kind = 'composite'
   const bioZ = 10 ** (biologicalDbz(scene.localHour) / 10);
   const tilts = mosaicTilts();
   const noiseSalt = 77 + (Math.round(scene.validHourUtc * 12) % 4096) * 0.017;
+  // (the grain moves with the storms on the map: radarGrain)
+  const drift = scene.stormMotion ?? meanStormMotion(scene.storms, scene.env, scene.domainWidthKm / 2, scene.domainHeightKm / 2, Infinity);
   const candidates = [];
   for (let j = firstRow; j < endRow; j++) for (let i = 0; i < width; i++) {
     const x = (i + 0.5) * MOSAIC_RES_KM, y = (j + 0.5) * MOSAIC_RES_KM;
@@ -782,7 +793,8 @@ export function buildRadarMosaic(scene, sites, { rows = null, kind = 'composite'
       }
       if (most <= 0) continue;
       const noise = gateNoise(j * width + i, noiseSalt) * 2 - 1;
-      bytes[(j - firstRow) * width + i] = encodeRadarValue('reflectivity', 10 * Math.log10(most) + noise * (NOISE.dbz + 1.6 * Math.exp(-mostSnr / 6)));
+      const dbz = 10 * Math.log10(most);
+      bytes[(j - firstRow) * width + i] = encodeRadarValue('reflectivity', dbz + radarGrain(x, y, scene.validHourUtc, drift.u, drift.v, dbz) + noise * (NOISE.dbz + 1.6 * Math.exp(-mostSnr / 6)));
       break;
     }
   }
@@ -807,6 +819,8 @@ export function buildRadarMosaics(scene, sites, { rows = null, kinds = STACKED_M
   const bioZ = 10 ** (biologicalDbz(scene.localHour) / 10);
   const tilts = mosaicTilts();
   const noiseSalt = 77 + (Math.round(scene.validHourUtc * 12) % 4096) * 0.017;
+  // (the grain moves with the storms on the map: radarGrain)
+  const drift = scene.stormMotion ?? meanStormMotion(scene.storms, scene.env, scene.domainWidthKm / 2, scene.domainHeightKm / 2, Infinity);
   const candidates = [];
   for (let j = firstRow; j < endRow; j++) for (let i = 0; i < width; i++) {
     const x = (i + 0.5) * MOSAIC_RES_KM, y = (j + 0.5) * MOSAIC_RES_KM, cell = (j - firstRow) * width + i;
@@ -842,7 +856,8 @@ export function buildRadarMosaics(scene, sites, { rows = null, kinds = STACKED_M
       }
       if (compositeLeft && most > 0) {
         const noise = gateNoise(j * width + i, noiseSalt) * 2 - 1;
-        composite[cell] = encodeRadarValue('reflectivity', 10 * Math.log10(most) + noise * (NOISE.dbz + 1.6 * Math.exp(-mostSnr / 6)));
+        const dbz = 10 * Math.log10(most);
+        composite[cell] = encodeRadarValue('reflectivity', dbz + radarGrain(x, y, scene.validHourUtc, drift.u, drift.v, dbz) + noise * (NOISE.dbz + 1.6 * Math.exp(-mostSnr / 6)));
         compositeLeft = false;
       }
       if (!structuresLeft) continue;
@@ -1341,6 +1356,13 @@ function valueNoise(seed, x, y, z) {
   return lerp(
     lerp(lerp(c(0, 0, 0), c(1, 0, 0), fx), lerp(c(0, 1, 0), c(1, 1, 0), fx), fy),
     lerp(lerp(c(0, 0, 1), c(1, 0, 1), fx), lerp(c(0, 1, 1), c(1, 1, 1), fx), fy), fz);
+}
+// The grain (TEXTURE, dB) at x, y km at a time (hours), for echo moving at u east, v north (m/s) of dbz.
+function radarGrain(x, y, hourUtc, u, v, dbz) {
+  const shift = 3.6 * hourUtc, px = x - u * shift, py = y + v * shift, t = hourUtc * 60 / TEXTURE.evolveMin;
+  let sum = 0;
+  for (let k = 0; k < TEXTURE.octaves.length; k++) { const [km, a] = TEXTURE.octaves[k]; sum += a * (valueNoise(7000 + k * 13, px / km, py / km, t) * 2 - 1); }
+  return TEXTURE.db * sum / TEXTURE.rms * (1 + TEXTURE.edgeBoost * clamp((TEXTURE.edgeBelowDbz - dbz) / TEXTURE.edgeOverDb, 0, 1));
 }
 function fbm(seed, x, y, z) { return (0.62 * valueNoise(seed, x, y, z) + 0.38 * valueNoise(seed + 101, x * 2.3 + 17.1, y * 2.3 + 31.7, z * 1.7)) * 2 - 1; }
 function gateNoise(index, salt) { return hash3(Math.round(salt * 1000), index, index >>> 7, 3); }

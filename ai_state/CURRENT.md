@@ -23,7 +23,11 @@ storms from the engine draw, products screen opens) with the engine on Railway, 
   from radarwork's eight-run CM1 blueprint, chosen from the engine's storm state (TECH_DECISIONS 2026-12-13; AGENTS.md
   exception). Same scans byte for byte in two processes; world state identical to main over 24 h (fingerprint, seed 2);
   radar-simulator, radar-pool, game-fields, storm-appearance pass; radar-range-and-coverage fails as it already did on
-  main. Scans ~10% slower. Next: the owner compares with radarwork; not yet seen in the game. Kept off main, in a
+  main. Scans ~10% slower. The owner found the replay "the same as before": radarwork's look is mostly texture, so
+  radarwork's grain (fractal pattern tied to the air, 1.8 dB, stronger in light echo; scans and composites) and eddies
+  (blueprint maps read up to ~3 km off, storm's own pattern) were added the same day (TECH_DECISIONS 2026-12-13
+  grain entry). Rain shields now look like radarwork's; supercell cores are still smoother than radarwork's (storms more
+  compact, often seen at long range). Next: the owner compares in the game and sends side-by-side screenshots. Kept off main, in a
   session workspace only: an engine change letting rotating updraughts resist 0.9 of their outflow's undercutting
   (StormBudgets `rotationLift` 0.6 -> 0.9; matches CM1's long-lived updraughts but hail reports a day 134 -> 248, EF2+
   3.2 -> 4.5), and curvature-based storm splits (left-movers 1.7 -> 24% of supercell time until they fade in

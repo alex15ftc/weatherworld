@@ -18,6 +18,22 @@ const D = JSON.parse(fs.readFileSync(new URL('./supercell-blueprint.json', impor
 const N = D.N, CELL = D.CellKm, NC = N * N, NF = D.Fields.length, NM = D.NModes;
 const HALF = (N - 1) * CELL / 2;                       // the first cell's centre sits at -HALF
 const KT = 0.514444;
+// Eddies (2026-12-13, radarwork's PrecipGrid EddyKt / EddyScale, "turbulent eddies near storms that tear echo edges into
+// lobes"): the 1.5 km maps, read smoothly, give a storm rings of even width; read each point up to about 3 km off where
+// it is, by a pattern of 2-12 km features ([km, km of shift]) that is the storm's own (its id) and turns over every
+// evolveMin of its life, the edges come out lobed and the cores uneven. Display only, like the maps.
+const EDDIES = { evolveMin: 25, octaves: [[14, 2.4], [6, 1.4], [2.5, 0.6]] };
+function seedOf(id) { let h = 2166136261; const t = String(id ?? ''); for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0) % 100000; }
+function hashInt(a, b, c, d) { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 2147483647) ^ Math.imul(d, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+// value noise in -1..1, smooth in x, y, t
+function noise3(seed, x, y, t) {
+  const x0 = Math.floor(x), y0 = Math.floor(y), t0 = Math.floor(t), fx = x - x0, fy = y - y0, ft = t - t0;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), ut = ft * ft * (3 - 2 * ft);
+  const c = (i, j, k) => hashInt(seed, x0 + i, y0 + j, t0 + k);
+  const l = (a, b, u) => a + (b - a) * u;
+  return 2 * l(l(l(c(0, 0, 0), c(1, 0, 0), ux), l(c(0, 1, 0), c(1, 1, 0), ux), uy), l(l(c(0, 0, 1), c(1, 0, 1), ux), l(c(0, 1, 1), c(1, 1, 1), ux), uy), ut) - 1;
+}
+
 export const BLUEPRINT = Object.freeze({
   R0: D.R0, halfKm: HALF,
   // A storm's CM1 minute: CM1's minute 40 (its first well-formed echo, about 170 km2 of 40 dBZ) is the engine storm at
@@ -153,14 +169,20 @@ export function stormBlueprint(storm, { rotatingShare, lineShare }) {
   // shear (east, north) and the direction right of it, then the ahead axis that far right of the shear
   const ux = se / smag, un = sn / smag, rxE = un, rxN = -ux;
   const aE = ux * Math.cos(phi) + rxE * Math.sin(phi), aN = un * Math.cos(phi) + rxN * Math.sin(phi);
-  return { frame: blueprintFrame(weights, blueprintMinute(ageMin)), aE, aN, mirror, weight };
+  return { frame: blueprintFrame(weights, blueprintMinute(ageMin)), aE, aN, mirror, weight, seed: seedOf(storm.id), turn: ageMin / EDDIES.evolveMin };
 }
 
 // The map's reflectivity (dBZ) at lx km east, ly km south of the storm's centre and z m above the ground, and how far
 // inside its round edge the place is (0-1), and how far the map may take the echo down there, into out = { dbz, edge,
 // lower }; false outside the map.
 export function blueprintDbz(bp, lx, ly, z, out) {
-  const n = -ly, s = lx * bp.aE + n * bp.aN, r = bp.mirror * (lx * bp.aN - n * bp.aE);
+  const n = -ly, s0 = lx * bp.aE + n * bp.aN, r0 = bp.mirror * (lx * bp.aN - n * bp.aE);
+  // eddies: the maps are read a little off where each point is, by a pattern that moves with the storm (EDDIES)
+  let s = s0, r = r0;
+  for (let k = 0; k < EDDIES.octaves.length; k++) {
+    const [km, a] = EDDIES.octaves[k], q = bp.seed + k * 97;
+    s += a * noise3(q, s0 / km, r0 / km, bp.turn); r += a * noise3(q + 41, s0 / km, r0 / km, bp.turn);
+  }
   const x = (s + HALF) / CELL, y = (r + HALF) / CELL;
   if (!(x >= 0 && y >= 0 && x <= N - 1 && y <= N - 1)) return false;
   const dist = Math.hypot(s, r), edge = clamp((HALF - dist) / BLUEPRINT.edgeFadeKm, 0, 1);
